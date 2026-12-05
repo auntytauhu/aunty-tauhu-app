@@ -17,7 +17,7 @@
 <script src="inventory.js?v=11"></script>
 <script src="sales.js?v=5"></script>
 <script src="push.js?v=2"></script>
-<script src="preorder.js?v=4"></script>
+<script src="preorder.js?v=5"></script>
 <style>
 :root{--navy:#15213a;--navy2:#1d2d4d;--navy-100:#e3e8f1;--brown:#5c4130;--brown-900:#3b2a1f;--b50:#fbf8f2;--b100:#f5efe3;--b200:#ece2cf;--b300:#dccbab;--sand:#c9a86a;
 --red:#b3261e;--red-bg:#fbe9e7;--green:#2e7d4f;--green-bg:#e6f4ea;--amber:#9a6700;--amber-bg:#fff4d6;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
@@ -71,6 +71,7 @@ nav .nb{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17p
 .pcard .pitems{margin:8px 0;font-size:15px}.pcard .paddr{display:flex;gap:8px;align-items:center;background:var(--b100);border-radius:12px;padding:8px 10px;margin:6px 0}
 .pcard .paddr small{display:block;font-size:11px;font-weight:700;color:var(--brown);text-transform:uppercase}
 .pcard .ptot{border-top:1px dashed var(--b300);margin:8px 0 10px;padding-top:6px}.pcard .ptot .r{display:flex;justify-content:space-between;align-items:center;padding:3px 0;gap:8px}
+.pcard .lmbox{background:#fff4ec;border:1px solid #f9d3bb;border-radius:12px;padding:10px;margin-top:10px}.pcard .lmbox.muted{background:var(--b100);border-color:var(--b200)}
 .pcard .ptot .t{font-weight:800;font-size:18px}.pcard .pfee{display:flex;align-items:center;gap:6px}.pcard .pfee input{width:76px;border:2px solid var(--navy);border-radius:10px;padding:7px 8px;font:inherit;font-weight:700;text-align:right}
 .btn.wa{background:#1f8f4e;color:#fff}.btn:disabled{opacity:.5}
 .field{margin-bottom:12px}.field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:var(--brown-900)}
@@ -210,8 +211,8 @@ const catRank=c=>{const i=MENU_CATS.indexOf(c);return i<0?5:i;};
 const menuSorted=()=>[...DB.menu].sort((a,b)=>catRank(a.cat)-catRank(b.cat)||sizeRank(a.name)-sizeRank(b.name)||a.price-b.price||a.name.localeCompare(b.name));
 /* app collection -> Supabase table (each table: id text, data jsonb, updated_at) */
 const COLL={booths:"booths",entries:"booth_entries",vendors:"vendors",ventries:"vendor_entries",menu:"menu",orders:"orders",...INV_COLL,audit:"audit"}; // activity log last: a log problem must never hold back real data
-const KV=["settings","business"];
-const emptyDB=()=>({settings:{priceT:1200,priceP:1000,pct:20,kitchenSeesMoney:false},business:{...BUSINESS},booths:[],entries:[],vendors:[],ventries:[],menu:[],orders:[],audit:[],...invEmpty()});
+const KV=["settings","business","delivery"];
+const emptyDB=()=>({settings:{priceT:1200,priceP:1000,pct:20,kitchenSeesMoney:false},business:{...BUSINESS},delivery:{...DELIVERY_DEFAULTS},dlv:[],booths:[],entries:[],vendors:[],ventries:[],menu:[],orders:[],audit:[],...invEmpty()});
 let DB=emptyDB();
 const Sync={sb:null,snap:{},busy:false,again:false,edits:0,online:true,timer:null,lastSync:0,
   key(){return"aunty-tauhu-cache-"+(API.me?API.me.id:"x");},
@@ -229,6 +230,7 @@ const Sync={sb:null,snap:{},busy:false,again:false,edits:0,online:true,timer:nul
       else rows=await this.fetchAll(COLL[c]);
       db[c]=rows.map(r=>r.data);}
     (await this.fetchAll("kv")).forEach(r=>{if(KV.includes(r.id))db[r.id]=Object.assign(db[r.id],r.data);});
+    try{const{data,error}=await this.sb.from("deliveries").select("*");if(!error)db.dlv=data||[];}catch(e){} // Lalamove bookings (read only here)
     db.audit.sort((a,b)=>b.at-a.at);db.menu.sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
     if(!force&&this.edits!==edits0)return false; // edited during the download: keep the phone's data, send it, download again
     DB=db;this.takeSnap();this.lastSync=Date.now();this.cache();return true;},
@@ -1009,6 +1011,7 @@ function settingsView(){const s=DB.settings;
    <div class="field"><label>Email (optional)</label><input id="bzE" inputmode="email" value="${esc(DB.business.email)}"></div>
    <div class="field"><label>Payment details (optional)</label><textarea id="bzB" rows="2" placeholder="e.g. Maybank 5123 4567 8901 · Aunty Tauhu Enterprise">${esc(DB.business.bank)}</textarea><div class="hint">Shown on unpaid invoices.</div></div>
    <button class="btn block" data-a="saveBusiness">Save business details</button></div>
+  ${dlvSettingsCard()}
   <div class="card"><b>Booth prices & BWA cut</b><p class="muted" style="margin-top:4px">Changes apply to stock sent from now on. Old records keep their original prices.</p>
    <div class="grid3"><div class="field"><label>Tauhu (RM)</label><input id="sT" inputmode="decimal" value="${s2d(s.priceT)}"></div>
    <div class="field"><label>Popia (RM)</label><input id="sP" inputmode="decimal" value="${s2d(s.priceP)}"></div>

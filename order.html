@@ -13,6 +13,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 :root{--navy:#15213a;--brown:#5c4130;--b50:#fbf8f2;--b100:#f5efe3;--b200:#ece2cf;--b300:#dccbab;--sand:#c9a86a;--red:#b3261e;--red-bg:#fbe9e7;--green:#2e7d4f;--green-bg:#e6f4ea;--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -54,6 +56,13 @@ h2{font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--brown
 select{width:100%;border:1px solid var(--b300);border-radius:12px;padding:12px;font:inherit;font-size:16px;background:#fff;color:#0e1726;-webkit-appearance:none;appearance:none;
  background-image:linear-gradient(45deg,transparent 50%,#5c4130 50%),linear-gradient(135deg,#5c4130 50%,transparent 50%);background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat}
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.slots button{border:1px solid var(--b300);background:#fff;border-radius:10px;padding:9px 0;font:inherit;font-weight:700;font-size:14px;color:var(--navy)}
+#mapBox{height:230px;border-radius:12px;border:1px solid var(--b300);overflow:hidden;margin:0 0 8px;background:var(--b100)}
+.mrow{display:flex;gap:6px;margin:0 0 8px}.mrow input{flex:1;min-width:0;border:1px solid var(--b300);border-radius:12px;padding:11px;font:inherit;font-size:16px}
+.mrow button{border:0;border-radius:12px;background:var(--navy);color:#fff;font:inherit;font-weight:700;padding:0 14px}
+.btn.loc{background:var(--b100);color:var(--navy);font-size:15px;padding:11px;margin:0 0 8px}
+.fee{display:flex;justify-content:space-between;align-items:center;background:var(--green-bg);color:var(--green);border-radius:12px;padding:10px 12px;font-weight:700;margin:4px 0 0}
+.fee.wait{background:var(--b100);color:var(--brown);font-weight:600}.fee.bad{background:var(--red-bg);color:var(--red);font-weight:600}
+.pay{text-align:center}.pay img{width:100%;max-width:300px;border-radius:12px;display:block;margin:8px auto}
 .slots button:disabled{opacity:.3;text-decoration:line-through}.slots button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.loading{text-align:center;color:#6b6f78;padding:40px 0}
 </style>
 </head>
@@ -78,18 +87,18 @@ const nowMin=()=>hm(S.now)+Math.floor((Date.now()-S.loadedAt)/60000);
 const sameDayOpen=()=>nowMin()<hm(S.cutoff);
 const minDate=()=>sameDayOpen()?S.today:addDays(S.today,1);
 const slotOk=t=>S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin());
-const S={now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",address:"",notes:"",err:"",busy:false,done:null};
+const S={lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",address:"",notes:"",err:"",busy:false,done:null};
 const ERR={name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
-  date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us."};
+  date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us.",quote:"Please wait for the delivery charge, then send again.",pin:"Please put the pin on your delivery address on the map."};
 const mOf=k=>S.menu.find(m=>m.id===k.split("|")[0]),qOf=id=>Object.entries(S.qty).filter(([k])=>k.split("|")[0]===id).reduce((a,[,q])=>a+q,0);
-const total=()=>Object.entries(S.qty).reduce((a,[k,q])=>a+q*(mOf(k)?mOf(k).price:0),0),count=()=>Object.values(S.qty).reduce((a,b)=>a+b,0);
+const itemsSum=()=>Object.entries(S.qty).reduce((a,[k,q])=>a+q*(mOf(k)?mOf(k).price:0),0),total=()=>itemsSum()+(S.lm&&S.del&&S.quote?S.quote.fee:0),count=()=>Object.values(S.qty).reduce((a,b)=>a+b,0);
 const lines=()=>S.menu.flatMap(m=>(isAdd(m)?[""]:OPTS).filter(o=>S.qty[m.id+"|"+o]).map(o=>({m,opt:o,qty:S.qty[m.id+"|"+o],name:m.name+(o?" - "+o:"")})));
 const waLink=(txt)=>{let p=String(S.shop.phone||"").replace(/\D/g,"");if(p.startsWith("0"))p="6"+p;return`https://wa.me/${p}?text=${encodeURIComponent(txt)}`;};
 
 async function load(){
   const{data,error}=await sb.rpc("order_form_info");
   if(error||!data){app.innerHTML=`<div class="err">Couldn't load the menu. Please check your connection and refresh.</div>`;return;}
-  Object.assign(S,{menu:data.menu||[],shop:data.shop||{},today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);render();}
+  Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],shop:data.shop||{},today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);render();}
 
 function form(){
   const cats=[...new Set(S.menu.map(m=>m.cat))];
@@ -98,14 +107,62 @@ function form(){
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
-    ${S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">We will reply on WhatsApp with the pick up place.</div>`}</div>
+    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">We will reply on WhatsApp with the pick up place.</div>`}</div>
   <h2>Your details</h2><div class="box">
     <div class="field"><label for="fName">Name</label><input id="fName" maxlength="60" autocomplete="name" autocapitalize="words" value="${esc(S.name)}"></div>
     <div class="field"><label for="fPhone">Phone (WhatsApp)</label><input id="fPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="012-345 6789" value="${esc(S.phone)}"></div>
     <div class="field" style="margin:0"><label for="fNotes">Remarks (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. less spicy, extra sauce, call when arrive">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
-  <div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Send via WhatsApp</b>. WhatsApp opens with your full order. Just press send. We will reply with the total to pay${S.del?" (including delivery)":""}.</div>
-  <div class="bar"><div class="in"><div class="t"><small>${count()} item${count()===1?"":"s"}${S.del?" + delivery":""}</small><b id="tot">${RM(total())}</b></div><button class="btn wa" data-a="send" ${S.busy?"disabled":""}>${S.busy?"Sending…":"Send via WhatsApp"}</button></div></div>`;}
+  ${S.lm?`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Place order</b>. You will see the total${S.del?" (including delivery)":""} and our DuitNow QR. Pay, then send us the receipt on WhatsApp.</div>`
+   :`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Send via WhatsApp</b>. WhatsApp opens with your full order. Just press send. We will reply with the total to pay${S.del?" (including delivery)":""}.</div>`}
+  <div class="bar"><div class="in"><div class="t"><small>${barNote()}</small><b id="tot">${RM(total())}</b></div><button class="btn wa" data-a="send" ${S.busy?"disabled":""}>${S.busy?"Sending…":S.lm?"Place order":"Send via WhatsApp"}</button></div></div>`;}
+function barNote(){const c=`${count()} item${count()===1?"":"s"}`;if(!S.del)return c;if(!S.lm)return c+" + delivery";return S.quote?`${c} + delivery ${RM(S.quote.fee)}`:c+" + delivery (pin address)";}
+function lmBlock(){
+  return`<div class="field"><label>Pin your address on the map</label>
+    <div class="mrow"><input id="fFind" placeholder="Search area or building, e.g. Taman Medan" value="${esc(S.find||"")}" enterkeyhint="search"><button type="button" data-a="find">Search</button></div>
+    <button type="button" class="btn loc block" data-a="here">📍 Use my current location</button>
+    <div id="mapSlot"></div><div class="hint">Drag the pin or tap the map to put it exactly on your house.</div></div>
+   <div class="field"><label for="fAddr">Full address (for the rider)</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div>
+   ${feeLine()}`;}
+function feeLine(){
+  if(S.qErr)return`<div class="fee bad" id="feeLine">${esc(S.qErr)}</div>`;
+  if(S.qBusy)return`<div class="fee wait" id="feeLine">Checking delivery charge…</div>`;
+  if(S.quote)return`<div class="fee" id="feeLine"><span>Delivery charge (${S.quote.km} km)</span><span>${RM(S.quote.fee)}</span></div>`;
+  const need=!S.pin?"put the pin on your address":!S.time?"choose the time":S.address.trim().length<10?"type your full address":"";
+  return`<div class="fee wait" id="feeLine">${need?`To see the delivery charge, ${need}.`:"Checking delivery charge…"}</div>`;}
+/* ---- map (one Leaflet map kept alive between redraws) ---- */
+let MAP=null,PIN=null;const mapBox=document.createElement("div");mapBox.id="mapBox";
+function mountMap(){const slot=document.getElementById("mapSlot");if(!slot)return;slot.appendChild(mapBox);
+  if(!MAP){const c=S.pin||[S.hq.pickupLat||3.0068,S.hq.pickupLng||101.5987];
+    MAP=L.map(mapBox,{zoomControl:true,attributionControl:true}).setView(c,S.pin?17:12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(MAP);
+    MAP.on("click",e=>setPin(e.latlng.lat,e.latlng.lng,false));}
+  setTimeout(()=>MAP.invalidateSize(),0);}
+function setPin(lat,lng,fly){S.pin=[lat,lng];
+  if(!PIN){PIN=L.marker(S.pin,{draggable:true}).addTo(MAP);PIN.on("dragend",()=>{const p=PIN.getLatLng();setPin(p.lat,p.lng,false);});}else PIN.setLatLng(S.pin);
+  if(fly)MAP.setView(S.pin,17);askQuote();}
+async function findPlace(){read();const q=(S.find||"").trim();if(q.length<3){toastErr("Type an area or building name to search.");return;}
+  try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=my&q=${encodeURIComponent(q)}`,{headers:{"Accept-Language":"en"}});const j=await r.json();
+    if(!j.length){toastErr("Place not found. Try a nearby area or drag the pin.");return;}setPin(+j[0].lat,+j[0].lon,true);}
+  catch(e){toastErr("Search is not working right now. Drag the pin instead.");}}
+function hereNow(){if(!navigator.geolocation){toastErr("This phone can't share location. Search or drag the pin.");return;}
+  navigator.geolocation.getCurrentPosition(p=>setPin(p.coords.latitude,p.coords.longitude,true),()=>toastErr("Location is off. Search your area or drag the pin."),{enableHighAccuracy:true,timeout:10000});}
+function toastErr(m){S.qErr="";S.err=m;render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});}
+/* ---- live delivery charge ---- */
+let qTimer=null,qSeq=0;
+function askQuote(){read();clearTimeout(qTimer);
+  const key=S.pin?[S.pin[0].toFixed(5),S.pin[1].toFixed(5),S.date,S.time,S.address.trim()].join("|"):"";
+  if(key===S.qKey&&(S.quote||S.qBusy))return;
+  S.quote=null;S.qErr="";S.qKey=key;
+  if(!S.lm||!S.del||!S.pin||!S.time||!S.date||S.address.trim().length<10){S.qBusy=false;paintFee();return;}
+  S.qBusy=true;paintFee();const my=++qSeq;
+  qTimer=setTimeout(async()=>{
+    const{data,error}=await sb.functions.invoke("delivery",{body:{action:"quote",lat:S.pin[0],lng:S.pin[1],address:S.address.trim(),date:S.date,time:S.time}});
+    if(my!==qSeq)return;S.qBusy=false;
+    if(error||!data||data.error){let m=data&&data.error;if(!m&&error){try{m=(await error.context.json()).error;}catch(_){}}S.qErr=m||"Couldn't get the delivery charge. Please try again.";S.quote=null;}
+    else S.quote=data;
+    paintFee();},500);}
+function paintFee(){const f=$("#feeLine");if(f)f.outerHTML=feeLine();const t=$("#tot");if(t)t.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}
 function item(m){const q=qOf(m.id),add=isAdd(m),open=S.open[m.id]||q>0;
   if(add){const k=m.id+"|";return`<div class="it ${q?"has":""}"><div class="n"><b>${esc(m.name)}</b><span>${RM(m.price)}</span></div>${stepper(k)}</div>`;}
   const ch=OPTS.filter(o=>S.qty[m.id+"|"+o]).map(o=>`${S.qty[m.id+"|"+o]} ${o}`).join(" · ");
@@ -113,11 +170,27 @@ function item(m){const q=qOf(m.id),add=isAdd(m),open=S.open[m.id]||q>0;
     ${open?"":`<button type="button" class="pick" data-a="open" data-id="${m.id}">Add</button>`}
     ${open?`<div class="opts">${OPTS.map(o=>`<div class="opt"><b>${o}</b>${stepper(m.id+"|"+o)}</div>`).join("")}</div>`:""}</div>`;}
 function stepper(k){const q=S.qty[k]||0;return`<div class="step"><button type="button" data-a="dec" data-id="${k}" ${q?"":"disabled"} aria-label="Less">−</button><input inputmode="numeric" pattern="[0-9]*" data-q="${k}" value="${q||""}" placeholder="0" aria-label="Quantity"><button type="button" data-a="inc" data-id="${k}" aria-label="More">+</button></div>`;}
+const trackUrl=d=>location.origin+location.pathname.replace(/[^/]*$/,"")+`track.html?o=${encodeURIComponent(d.no)}&k=${encodeURIComponent(d.track||"")}`;
+function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Total paid: ${RM(d.total+(d.fee||0))}`,``,`Name: ${S.name.trim()}`,`${fmtD(d.date)}, ${d.time}`,d.delivery?`Delivery to: ${S.address.trim()}`:`Self pick up`,``,
+  ...lines().map(l=>`- ${l.qty} x ${l.name}`),``,`Receipt attached. Thank you!`,``,`Track: ${trackUrl(d)}`].join("\n");}
 function waText(d){return[`Hi Aunty Tauhu! I would like to order:`,``,`Order no: ${d.no}`,`Name: ${S.name.trim()}`,`Phone: ${S.phone.trim()}`,`Date: ${fmtD(d.date)}`,`Time: ${d.time}`,
   d.delivery?`Delivery address: ${S.address.trim()}`:`Self pick up`,``,`Order:`,...lines().map(l=>`- ${l.qty} x ${l.name} (${RM(l.qty*l.m.price)})`),``,`Total: ${RM(d.total)}${d.delivery?" + delivery charge":""}`,
-  ...(S.notes.trim()?[``,`Remarks: ${S.notes.trim()}`]:[])].join("\n");}
+  ...(S.notes.trim()?[``,`Remarks: ${S.notes.trim()}`]:[]),...(d.track?[``,`Track my order: ${trackUrl(d)}`]:[])].join("\n");}
 
-function done(){const d=S.done;
+function donePay(){const d=S.done,grand=d.total+(d.fee||0);
+  return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"></header><div class="ok"><div class="tick">✓</div><h1>Order ${esc(d.no)} received</h1><p class="sub">Please pay <b>${RM(grand)}</b> to confirm your order.</p></div>
+  <div class="box sum">${lines().map(l=>`<div class="r"><span>${l.qty} × ${esc(l.name)}</span><span>${RM(l.qty*l.m.price)}</span></div>`).join("")}
+   ${d.delivery?`<div class="r"><span>Delivery</span><span>${RM(d.fee||0)}</span></div>`:""}<div class="r"><b>Total to pay</b><b>${RM(grand)}</b></div>
+   <div class="r"><span>${d.delivery?"Delivery":"Pick up"}</span><span>${fmtD(d.date)}, ${esc(d.time)}</span></div></div>
+  <h2>1. Pay</h2><div class="box pay"><div class="muted">Scan with any bank or e-wallet app</div><img src="icons/duitnow-qr.jpg" alt="DuitNow QR Aunty Tauhu">
+   <a class="btn sec block" href="icons/duitnow-qr.jpg" download="Aunty-Tauhu-DuitNow-QR.jpg">Save QR image</a>
+   <div class="muted" style="margin-top:10px">Or transfer to <b>Maybank 5623 4860 3461</b><br>Aunty Tauhu Enterprise</div></div>
+  <h2>2. Send the receipt</h2>
+  ${S.shop.phone?`<a class="btn wa block" id="waBtn" href="${waLink(waPaid(d))}" rel="noopener">I've paid · send receipt on WhatsApp</a>`:""}
+  <div class="note" style="margin-top:10px">Attach the payment screenshot in WhatsApp. ${d.delivery?"On the delivery day you can follow the rider live on your tracking page.":"We will get your order ready for pick up."}</div>
+  <a class="btn sec block" href="${trackUrl(d)}">Track my order</a>
+  <button class="btn sec block" style="margin-top:10px" data-a="again">Make another order</button>`;}
+function done(){const d=S.done;if(d.feeSet||(S.lm&&!d.delivery))return donePay();
   return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"></header><div class="ok"><div class="tick">✓</div><h1>Almost done!</h1><p class="sub">Order <b>${esc(d.no)}</b> is saved. Please <b>send it to us on WhatsApp</b> to confirm.</p></div>
   ${S.shop.phone?`<a class="btn wa block" id="waBtn" href="${waLink(waText(d))}" rel="noopener">Send order on WhatsApp</a>`:""}
   <div class="box sum">${lines().map(l=>`<div class="r"><span>${l.qty} × ${esc(l.name)}</span><span>${RM(l.qty*l.m.price)}</span></div>`).join("")}
@@ -126,31 +199,34 @@ function done(){const d=S.done;
   <div class="note">After you send the WhatsApp message, we will reply with the total to pay${d.delivery?" (including delivery)":""}.</div>
   <button class="btn sec block" style="margin-top:10px" data-a="again">Make another order</button>`;}
 
-function render(){app.innerHTML=S.done?done():form();}
+function render(){app.innerHTML=S.done?done():form();if(!S.done&&S.lm&&S.del)mountMap();}
 function read(){const v=id=>{const e=document.getElementById(id);return e?e.value:undefined;};
-  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
+  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
 function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else delete S.qty[id];}
 
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;read();
   if(a==="inc"||a==="dec"){setQty(id,(S.qty[id]||0)+(a==="inc"?1:-1));render();return;}
   if(a==="open"){S.open[id]=true;render();return;}
-  if(a==="time"){S.time=id;render();return;}
-  if(a==="del"){S.del=id==="1";render();return;}
-  if(a==="again"){Object.assign(S,{qty:{},open:{},notes:"",time:"",done:null,err:""});render();scrollTo(0,0);return;}
+  if(a==="time"){S.time=id;render();askQuote();return;}
+  if(a==="del"){S.del=id==="1";render();askQuote();return;}
+  if(a==="find"){findPlace();return;}
+  if(a==="here"){hereNow();return;}
+  if(a==="again"){Object.assign(S,{qty:{},open:{},notes:"",time:"",done:null,err:"",quote:null,qKey:""});render();scrollTo(0,0);return;}
   if(a==="send"){
     const items=Object.entries(S.qty).map(([k,qty])=>{const[id,opt]=k.split("|");return{id,qty,opt:opt||""};});
     if(S.time&&!slotOk(S.time))S.time="";
-    const bad=!items.length?"items":(!S.date||S.date<S.today)?"date":(S.date===S.today&&!sameDayOpen())?"same_day_closed":!S.time?"time":(S.del&&S.address.trim().length<10)?"address":S.name.trim().length<2?"name":S.phone.replace(/\D/g,"").length<9?"phone":"";
+    const bad=!items.length?"items":(!S.date||S.date<S.today)?"date":(S.date===S.today&&!sameDayOpen())?"same_day_closed":!S.time?"time":(S.del&&S.address.trim().length<10)?"address":(S.lm&&S.del&&!S.pin)?"pin":S.name.trim().length<2?"name":S.phone.replace(/\D/g,"").length<9?"phone":(S.lm&&S.del&&!S.quote)?"quote":"";
     if(bad){S.err=ERR[bad];render();$("#err").scrollIntoView({block:"center"});return;}
     S.busy=true;S.err="";render();
-    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",notes:S.notes.trim(),delivery:S.del,date:S.date,time:S.time,items}});
+    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",notes:S.notes.trim(),delivery:S.del,date:S.date,time:S.time,items,quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
     S.busy=false;
-    if(error||!data){const k=error&&String(error.message||"").trim();S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
+    if(error||!data){const k=error&&String(error.message||"").trim();if(k==="quote"){S.qKey="";askQuote();}S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
     S.done=data;render();scrollTo(0,0);
-    if(S.shop.phone)setTimeout(()=>{location.href=waLink(waText(data));},400); /* open WhatsApp with the full order */}});
-document.addEventListener("input",e=>{const t=e.target;if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
-  const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=`${count()} item${count()===1?"":"s"}${S.del?" + delivery":""}`;}});
-document.addEventListener("change",e=>{if(e.target.id==="fDate"){read();if(S.time&&!slotOk(S.time))S.time="";render();}});
+    if(S.shop.phone&&!(data.feeSet||(S.lm&&!data.delivery)))setTimeout(()=>{location.href=waLink(waText(data));},400); /* open WhatsApp with the full order */}});
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
+  const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}});
+document.addEventListener("change",e=>{if(e.target.id==="fDate"){read();if(S.time&&!slotOk(S.time))S.time="";render();askQuote();}});
+document.addEventListener("keydown",e=>{if(e.target.id==="fFind"&&e.key==="Enter"){e.preventDefault();findPlace();}});
 load();
 </script>
 </body>

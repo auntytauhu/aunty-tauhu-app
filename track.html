@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Track my order · Aunty Tauhu</title>
+<meta name="description" content="Follow your Aunty Tauhu order and delivery rider.">
+<meta property="og:title" content="Track my Aunty Tauhu order">
+<meta property="og:description" content="Dah tauhu belum? See your order and follow the rider live.">
+<meta property="og:image" content="icons/icon-512.png">
+<meta name="theme-color" content="#fbf8f2">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--navy:#15213a;--brown:#5c4130;--b50:#fbf8f2;--b100:#f5efe3;--b200:#ece2cf;--b300:#dccbab;--red:#b3261e;--red-bg:#fbe9e7;--green:#2e7d4f;--green-bg:#e6f4ea}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--b50);color:#0e1726;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:480px;margin:0 auto;padding:16px 16px 40px}
+header{text-align:center}header img{width:84px;height:84px}
+h1{font-size:21px;margin:0;color:var(--navy);text-align:center}.sub{color:#6b6f78;text-align:center;margin:4px 0 14px}
+h2{font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--brown);margin:20px 0 8px}
+.box{background:#fff;border:1px solid var(--b200);border-radius:16px;padding:14px}
+.steps{list-style:none;margin:0;padding:0}.steps li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;position:relative}
+.steps li:not(:last-child)::after{content:"";position:absolute;left:13px;top:36px;bottom:-6px;width:2px;background:var(--b200)}
+.steps li.ok:not(:last-child)::after{background:var(--green)}
+.dot{flex:none;width:28px;height:28px;border-radius:50%;background:var(--b100);color:#9a9a9a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.ok .dot{background:var(--green);color:#fff}.now .dot{background:var(--navy);color:#fff;box-shadow:0 0 0 4px rgba(21,33,58,.15)}
+.steps b{display:block}.steps small{color:#6b6f78}
+.r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--b200)}.r:last-child{border:0}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:14px;background:var(--brown);color:#fff;font:inherit;font-weight:800;font-size:16.5px;padding:14px;margin-top:10px}
+.btn.live{background:#f16622}.btn.sec{background:var(--b100);color:var(--navy)}
+.rider{display:flex;gap:12px;align-items:center}.rider .ic{width:44px;height:44px;border-radius:50%;background:#fff1e8;display:flex;align-items:center;justify-content:center;font-size:22px}
+.err{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px;font-weight:600;text-align:center}
+.muted{color:#6b6f78;font-size:14px}.loading{text-align:center;color:#6b6f78;padding:40px 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="loading">Loading your order…</div></div>
+<script>
+"use strict";
+const CFG=window.AUNTY_TAUHU_CONFIG||{};
+const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:false,autoRefreshToken:false}});
+const q=new URLSearchParams(location.search),NO=(q.get("o")||"").slice(0,20),KEY=(q.get("k")||"").slice(0,40);
+const app=document.getElementById("app");
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RM=sen=>"RM"+(sen/100).toFixed(2);
+const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+let timer=null;
+
+function steps(o){const lm=o.lm&&!["CANCELED","REJECTED","EXPIRED"].includes(o.lm.status)?o.lm:null,st=lm?lm.status:"";
+  const list=o.delivery?[
+    ["Order received",`${fmtD(o.date)}, ${o.time}`,true],
+    ["Payment confirmed",o.paid?"Thank you!":"We will confirm after we see your receipt.",o.paid],
+    ["Rider booked",lm?(st==="ASSIGNING_DRIVER"?"Lalamove is finding a rider for you.":"Rider found."):"We book the rider on the delivery day.",!!lm&&st!=="ASSIGNING_DRIVER"],
+    ["On the way",st==="PICKED_UP"?"Your order is on the way!":"",st==="PICKED_UP"||st==="COMPLETED"],
+    ["Delivered",st==="COMPLETED"?"Selamat menjamu selera!":"",st==="COMPLETED"||o.done]]
+   :[["Order received",`Pick up ${fmtD(o.date)}, ${o.time}`,true],["Payment confirmed",o.paid?"Thank you!":"We will confirm after we see your receipt.",o.paid],["Collected","",o.done]];
+  let cur=list.findIndex(s=>!s[2]);
+  return`<ul class="steps">${list.map((s,i)=>`<li class="${s[2]?"ok":i===cur?"now":""}"><span class="dot">${s[2]?"✓":i+1}</span><div><b>${s[0]}</b>${s[1]?`<small>${esc(s[1])}</small>`:""}</div></li>`).join("")}</ul>`;}
+
+function view(o){
+  if(o.cancelled)return`<header><img src="icons/icon-192.png" alt=""></header><h1>Order ${esc(o.no)}</h1><div class="err" style="margin-top:14px">This order was cancelled. Please WhatsApp us if this is a mistake.</div>`;
+  const lm=o.lm&&!["CANCELED","REJECTED","EXPIRED"].includes(o.lm.status)?o.lm:null,items=o.items.reduce((a,i)=>a+i.qty*i.price,0);
+  return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"></header><h1>Hi ${esc(o.name)}!</h1><p class="sub">Order <b>${esc(o.no)}</b></p>
+   <div class="box">${steps(o)}</div>
+   ${lm?`<h2>Your rider</h2><div class="box">${lm.driver&&lm.driver.name?`<div class="rider"><div class="ic">🛵</div><div><b>${esc(lm.driver.name)}</b><div class="muted">${esc(lm.driver.plate||"")}</div></div></div>`:`<div class="muted">Lalamove is finding a rider. This page updates by itself.</div>`}
+     ${lm.link?`<a class="btn live" href="${esc(lm.link)}" target="_blank" rel="noopener">Follow the rider live on the map</a>`:""}</div>`:""}
+   <h2>Your order</h2><div class="box">${o.items.map(i=>`<div class="r"><span>${i.qty} × ${esc(i.name)}</span><span>${RM(i.qty*i.price)}</span></div>`).join("")}
+    ${o.delivery?`<div class="r"><span>Delivery</span><span>${o.feeTbc?"to be confirmed":RM(o.fee)}</span></div>`:""}
+    <div class="r"><b>Total</b><b>${RM(items+(o.feeTbc?0:o.fee))}${o.feeTbc?" + delivery":""}</b></div>
+    ${o.delivery?`<div class="r"><span>Deliver to</span><span style="text-align:right">${esc(o.address||"")}</span></div>`:""}</div>
+   ${o.paid?"":`<a class="btn sec" href="pay.html?o=${encodeURIComponent(o.no)}${o.feeTbc?"":`&a=${((items+o.fee)/100).toFixed(2)}`}">How to pay (DuitNow QR)</a>`}
+   <p class="muted" style="text-align:center;margin-top:16px">Questions? WhatsApp Aunty Tauhu 019-311 1128</p>`;}
+
+async function load(first){
+  if(!NO||!KEY){app.innerHTML=`<div class="err">This tracking link is not complete. Please use the link we sent you.</div>`;return;}
+  try{await sb.functions.invoke("delivery",{body:{action:"track",no:NO,key:KEY}});}catch(_){} // ask Lalamove for the latest (ok if it fails)
+  const{data,error}=await sb.rpc("order_track",{p_no:NO,p_key:KEY});
+  if(error){if(first)app.innerHTML=`<div class="err">Couldn't load your order. Please check your connection and refresh.</div>`;return;}
+  if(!data){app.innerHTML=`<div class="err">Order not found. Please use the link we sent you.</div>`;return;}
+  app.innerHTML=view(data);
+  const active=!data.cancelled&&!data.done&&!(data.lm&&data.lm.status==="COMPLETED");
+  clearTimeout(timer);if(active)timer=setTimeout(()=>load(false),data.lm&&data.lm.status?30000:120000);}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load(false);});
+load(true);
+</script>
+</body>
+</html>
