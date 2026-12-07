@@ -48,6 +48,10 @@ h2{font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--brown
 .ok{text-align:center;padding:10px 0}.ok .tick{width:64px;height:64px;border-radius:50%;background:var(--green-bg);color:var(--green);font-size:34px;line-height:64px;margin:8px auto}
 .sum{text-align:left;margin:14px 0}.sum .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--b200)}.sum .r:last-child{border:0}
 .muted{color:#6b6f78}
+.mimg{flex:none;width:68px;height:68px;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--b100)}.mimg img{width:100%;height:100%;object-fit:cover;display:block}
+.it .n .dsc{display:block;color:#6b6f78;font-size:13px;line-height:1.3;margin:1px 0 2px}
+.zoom{position:fixed;inset:0;background:rgba(14,23,38,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:50}
+.zoom img{max-width:100%;max-height:72vh;border-radius:16px}.zoom b{color:#fff;margin-top:12px;font-size:17px}.zoom span{color:#dccbab;font-size:14px;margin-top:2px}
 .it{flex-wrap:wrap}.it .pick{border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:12px;padding:9px 14px;font:inherit;font-weight:800;font-size:14.5px}
 .it .pick.on{background:var(--navy);color:#fff}.it .chosen{display:block;color:var(--green);font-weight:700;font-size:13px;margin-top:2px}
 .opts{flex-basis:100%;background:var(--b100);border-radius:12px;padding:4px 10px;margin-top:2px}
@@ -163,10 +167,12 @@ function askQuote(){read();clearTimeout(qTimer);
     else S.quote=data;
     paintFee();},500);}
 function paintFee(){const f=$("#feeLine");if(f)f.outerHTML=feeLine();const t=$("#tot");if(t)t.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}
+const pic=m=>m.img?`<button type="button" class="mimg" data-a="zoom" data-id="${esc(m.id)}" aria-label="See photo"><img src="${esc(m.img)}" alt="${esc(m.name)}" loading="lazy"></button>`:"";
+const dsc=m=>m.desc?`<small class="dsc">${esc(m.desc)}</small>`:"";
 function item(m){const q=qOf(m.id),add=isAdd(m),open=S.open[m.id]||q>0;
-  if(add){const k=m.id+"|";return`<div class="it ${q?"has":""}"><div class="n"><b>${esc(m.name)}</b><span>${RM(m.price)}</span></div>${stepper(k)}</div>`;}
+  if(add){const k=m.id+"|";return`<div class="it ${q?"has":""}">${pic(m)}<div class="n"><b>${esc(m.name)}</b>${dsc(m)}<span>${RM(m.price)}</span></div>${stepper(k)}</div>`;}
   const ch=OPTS.filter(o=>S.qty[m.id+"|"+o]).map(o=>`${S.qty[m.id+"|"+o]} ${o}`).join(" · ");
-  return`<div class="it ${q?"has":""}"><div class="n"><b>${esc(m.name)}</b><span>${RM(m.price)}</span>${ch?`<span class="chosen">${ch}</span>`:""}</div>
+  return`<div class="it ${q?"has":""}">${pic(m)}<div class="n"><b>${esc(m.name)}</b>${dsc(m)}<span>${RM(m.price)}</span>${ch?`<span class="chosen">${ch}</span>`:""}</div>
     ${open?"":`<button type="button" class="pick" data-a="open" data-id="${m.id}">Add</button>`}
     ${open?`<div class="opts">${OPTS.map(o=>`<div class="opt"><b>${o}</b>${stepper(m.id+"|"+o)}</div>`).join("")}</div>`:""}</div>`;}
 function stepper(k){const q=S.qty[k]||0;return`<div class="step"><button type="button" data-a="dec" data-id="${k}" ${q?"":"disabled"} aria-label="Less">−</button><input inputmode="numeric" pattern="[0-9]*" data-q="${k}" value="${q||""}" placeholder="0" aria-label="Quantity"><button type="button" data-a="inc" data-id="${k}" aria-label="More">+</button></div>`;}
@@ -207,6 +213,9 @@ function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else dele
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;read();
   if(a==="inc"||a==="dec"){setQty(id,(S.qty[id]||0)+(a==="inc"?1:-1));render();return;}
   if(a==="open"){S.open[id]=true;render();return;}
+  if(a==="zoom"){const m=S.menu.find(x=>x.id===id);if(!m||!m.img)return;const z=document.createElement("div");z.className="zoom";z.dataset.a="unzoom";
+    z.innerHTML=`<img src="${esc(m.img)}" alt=""><b>${esc(m.name)}</b><span>${esc(m.desc||"")} ${RM(m.price)}</span>`;document.body.appendChild(z);return;}
+  if(a==="unzoom"){b.remove();return;}
   if(a==="time"){S.time=id;render();askQuote();return;}
   if(a==="del"){S.del=id==="1";render();askQuote();return;}
   if(a==="find"){findPlace();return;}

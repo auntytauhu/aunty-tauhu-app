@@ -103,6 +103,9 @@ th{font-size:11px;color:#6b6f78;text-transform:uppercase}tfoot td{font-weight:80
 .seg .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;line-height:18px;margin-left:3px}
 .tpill{flex:none;min-width:46px;text-align:center;background:var(--navy);color:#fff;border-radius:10px;padding:6px 4px;font-weight:800;font-size:13.5px;margin-right:10px;align-self:center}
 .chips.small .chip{padding:5px 11px;font-size:13px}
+.mphoto{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.mphoto img,.mphoto .ph0{width:88px;height:88px;border-radius:14px;object-fit:cover;flex:none}
+.ph0{background:var(--b100);color:var(--brown);display:flex;align-items:center;justify-content:center;font-size:13px}
+.mthumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;margin-right:10px}
 .cust .crow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--b200)}.cust .crow:first-of-type{margin-top:8px}.cust .crow small{display:block;font-size:11.5px;font-weight:700;color:var(--brown);text-transform:uppercase;letter-spacing:.3px}.cust .crow .btn{flex:none}
 .switch button{width:52px;height:30px;border-radius:999px;border:0;background:var(--b300);position:relative;flex:none}
 .switch button::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
@@ -183,6 +186,17 @@ const tMin=t=>{if(!t)return 9999;const m=t.match(/(\d+):(\d+) (AM|PM)/);return m
 /* where the order came from (direct orders) */
 const SRC={form:{l:"Online",b:"b-navy",long:"Online order (customer form)"},walkin:{l:"Walk-in",b:"b-green",long:"Walk-in"},whatsapp:{l:"WhatsApp",b:"b-sand",long:"WhatsApp / message"},phone:{l:"Phone",b:"b-sand",long:"Phone call"}};
 const srcBadge=o=>o.channel==="direct"&&SRC[o.src]?`<span class="badge ${SRC[o.src].b}">${SRC[o.src].l}</span>`:"";
+/* menu photo: shrink on the phone (max 900px JPEG), upload to the public "menu-photos" bucket */
+async function shrinkImg(file,max=900){const url=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+  const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,"image/jpeg",.82));}finally{URL.revokeObjectURL(url);}}
+async function menuPhoto(file){const s=ui.sheet;if(!file||!s)return;if(!/^image\//.test(file.type)){toast("Please choose a photo",true);return;}
+  s.n=val("mN");s.p=val("mP");s.d=val("mD");s.c=val("mC");s.upl=true;render();
+  try{const blob=await shrinkImg(file);if(!blob)throw new Error("shrink");const path=`${s.id||"new"}-${Date.now()}.jpg`;
+    const{error}=await Sync.sb.storage.from("menu-photos").upload(path,blob,{contentType:"image/jpeg",upsert:true,cacheControl:"31536000"});if(error)throw error;
+    s.img=Sync.sb.storage.from("menu-photos").getPublicUrl(path).data.publicUrl;toast("Photo ready. Tap Save.");}
+  catch(e){console.error(e);toast("Couldn't upload the photo. Check the internet and try again.",true);}
+  finally{s.upl=false;if(ui.sheet===s)render();}}
 const FORM_URL=()=>location.origin+location.pathname.replace(/[^/]*$/,"")+"order.html";
 const itemsTotal=o=>o.items.reduce((a,i)=>a+i.qty*i.price,0);
 const orderTotal=o=>itemsTotal(o)+(o.delivery?o.delivery.fee:0); // delivery fee counts as sales
@@ -391,11 +405,12 @@ const API={
     if(id){const b=this.booth(id);this.log("Booth changed",`${b.name} → ${name}`);Object.assign(b,{name,defT:T,defP:P,active});}
     else{id="b"+uid();DB.booths.push({id,name,defT:T,defP:P,active:true});this.log("Booth added",name);}
     save();return ok(id);},
-  saveMenuItem(id,name,cat,price,active){if(!this.isOwner())return fail("Owner only");
+  saveMenuItem(id,name,cat,price,active,img,desc){if(!this.isOwner())return fail("Owner only");
+    img=String(img||"").trim();desc=String(desc||"").trim().slice(0,160);if(img&&!/^https:\/\//.test(img))img="";
     name=String(name||"").trim();if(name.length<2)return fail("Enter the item name");
     const p=toSen(price);if(p==null)return fail("Enter the price, e.g. 12.00");
-    if(id){const m=DB.menu.find(x=>x.id===id);this.log("Menu item changed",`${m.name} ${RM(m.price)} → ${name} ${RM(p)}`);Object.assign(m,{name,cat,price:p,active});}
-    else{DB.menu.push({id:"m"+uid(),cat,name,price:p,active:true});this.log("Menu item added",`${name} ${RM(p)}`);}
+    if(id){const m=DB.menu.find(x=>x.id===id);this.log("Menu item changed",`${m.name} ${RM(m.price)} → ${name} ${RM(p)}`);Object.assign(m,{name,cat,price:p,active,img,desc});}
+    else{DB.menu.push({id:"m"+uid(),cat,name,price:p,active:true,img,desc});this.log("Menu item added",`${name} ${RM(p)}`);}
     save();return ok(id);},
   clearRecords(){if(!this.isOwner())return fail("Owner only");
     DB.entries=[];DB.ventries=[];DB.orders=[];
@@ -1020,7 +1035,7 @@ function settingsView(){const s=DB.settings;
   <div class="card switch"><div><b>Kitchen staff can see order prices</b><div class="muted">Kitchen staff see customer orders and stock (no purchase prices). When off, they see items and pack counts, not prices.</div></div><button class="${s.kitchenSeesMoney?"on":""}" data-a="toggleMoney" aria-label="Toggle"></button></div>
   <div class="note">Booths and vendors are now managed on their own pages: tap a booth or vendor, then <b>Edit</b>.</div>
   <div class="row between"><h3>Customer order menu</h3><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div>
-  <div class="card list">${menuSorted().map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${esc(m.cat)}</div></div><b>${RM(m.price)}</b></button>`).join("")}</div>
+  <div class="card list">${menuSorted().map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${esc(m.cat)}</div></div><b>${RM(m.price)}</b></button>`).join("")}</div>
   <h3>Activity log</h3><div class="card list">${DB.audit.slice(0,30).map(a=>`<div class="item"><div class="grow"><b>${esc(a.action)}</b><div class="muted">${esc(a.detail)}</div><div class="muted">${esc(a.by)} · ${new Date(a.at).toLocaleString("en-GB")}</div></div></div>`).join("")}</div>
   <h3>Data</h3><div class="card">${syncLine()}<button class="btn ghost block" style="margin-top:10px;color:var(--red)" data-a="freshSheet">Delete all records…</button><p class="muted">Deletes booth, vendor and order records for everyone. Keeps booths, vendors, menu, prices and business details.</p></div>`;}
 function syncLine(){return`<div class="row between"><div><b>${Sync.online?"All changes synced":"Offline"}</b><div class="muted">${Sync.lastSync?"Last synced "+new Date(Sync.lastSync).toLocaleString("en-GB"):"Not synced yet"}</div></div><button class="btn sm sec" data-a="refresh">Sync now</button></div>`;}
@@ -1149,9 +1164,14 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     ${s.id?`<div class="card switch"><div><b>Active</b><div class="muted">Inactive booths don't show in the daily list. Old records stay.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveBooth" data-id="${s.id}">Save</button>`;}
   else if(s.type==="menuEdit"){const m=s.id?DB.menu.find(x=>x.id===s.id):{name:"",cat:"Tauhu",price:0};
-    h=`<h2>${s.id?"Edit menu item":"Add menu item"}</h2>${err}<div class="field"><label>Name</label><input id="mN" value="${esc(m.name)}" placeholder="e.g. Big Tauhu (25pcs)"></div>
-    <div class="grid2"><div class="field"><label>Category</label><select id="mC">${MENU_CATS.map(c=>`<option ${c===m.cat?"selected":""}>${c}</option>`).join("")}</select></div>
-    <div class="field"><label>Price (RM)</label><input id="mP" inputmode="decimal" value="${s.id?s2d(m.price):""}" placeholder="e.g. 50.00"></div></div>
+    h=`<h2>${s.id?"Edit menu item":"Add menu item"}</h2>${err}
+    <div class="mphoto">${s.img?`<img src="${esc(s.img)}" alt="">`:`<div class="ph0">No photo</div>`}
+     <div class="grow"><label class="btn sm sec" style="display:inline-block">${s.upl?"Uploading…":s.img?"Change photo":"Add photo"}<input type="file" id="mImg" accept="image/*" hidden ${s.upl?"disabled":""}></label>
+     ${s.img&&!s.upl?`<button class="btn sm ghost" data-a="menuImgDel" style="margin-left:4px">Remove</button>`:""}<div class="hint">Shown to customers on the order form.</div></div></div>
+    <div class="field"><label>Name</label><input id="mN" value="${esc(s.n??m.name)}" placeholder="e.g. Big Tauhu (25pcs)"></div>
+    <div class="grid2"><div class="field"><label>Category</label><select id="mC">${MENU_CATS.map(c=>`<option ${c===(s.c??m.cat)?"selected":""}>${c}</option>`).join("")}</select></div>
+    <div class="field"><label>Price (RM)</label><input id="mP" inputmode="decimal" value="${s.p??(s.id?s2d(m.price):"")}" placeholder="e.g. 50.00"></div></div>
+    <div class="field"><label>Short description (optional)</label><input id="mD" maxlength="160" value="${esc(s.d??(m.desc||""))}" placeholder="e.g. 25 pieces with sweet chilli sauce"></div>
     ${s.id?`<div class="card switch"><div><b>Show on order menu</b><div class="muted">Existing orders keep their price.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveMenu" data-id="${s.id}">Save</button>`;}
   else if(s.type==="wa"){h=`<h2>WhatsApp text</h2><p class="muted">Copy and paste into WhatsApp to BWA.</p><textarea class="copy" readonly>${esc(waText())}</textarea><button class="btn block" style="margin-top:10px" data-a="copy">Copy text</button>`;}
@@ -1268,10 +1288,11 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"saveSettings":{const r=API.saveSettings(val("sT"),val("sP"),val("sC"));if(failed(r))return;toast("Settings saved");break;}
     case"toggleMoney":API.toggleMoney();break;
     case"boothEdit":return open({type:"boothEdit",id,active:id?API.booth(id).active:true,back:s&&s.type==="booth"});
-    case"menuEdit":return open({type:"menuEdit",id,active:id?DB.menu.find(m=>m.id===id).active:true});
+    case"menuEdit":{const m=id?DB.menu.find(x=>x.id===id):null;return open({type:"menuEdit",id,active:m?m.active:true,img:m?(m.img||""):""});}
+    case"menuImgDel":s.n=val("mN");s.p=val("mP");s.d=val("mD");s.c=val("mC");s.img="";break;
     case"toggleActive":s.active=!s.active;el.classList.toggle("on");return;
     case"saveBooth":{const r=API.saveBooth(id,val("bN"),val("bT"),val("bP"),s.active);if(failed(r))return;ui.sheet=(s.back||!s.id)&&API.booth(r.data).active?{type:"booth",id:r.data}:null;toast("Booth saved");break;}
-    case"saveMenu":{const r=API.saveMenuItem(id,val("mN"),val("mC"),val("mP"),s.active);if(failed(r))return;ui.sheet=null;toast("Menu saved");break;}
+    case"saveMenu":{if(s.upl){toast("Wait for the photo to finish uploading",true);return;}const r=API.saveMenuItem(id,val("mN"),val("mC"),val("mP"),s.active,s.img,val("mD"));if(failed(r))return;ui.sheet=null;toast("Menu saved");break;}
 
     case"freshSheet":return open({type:"fresh"});
     case"doFresh":{const r=API.clearRecords();if(failed(r))return;ui.sheet=null;ui.tab="today";toast("All records cleared. Ready to start!");break;}
@@ -1289,7 +1310,7 @@ document.addEventListener("input",ev=>{const t=ev.target,s=ui.sheet;if(!s||s.typ
   if(t.id&&t.id.startsWith("q_")){const n=API.int(t.value)??0;s.form.qty[t.id.slice(2)]=n;t.closest(".step").classList.toggle("has",n>0);$("#oTotal").textContent=formTotalText(s.form);}});
 document.addEventListener("submit",ev=>{if(ev.target.id!=="authForm")return;ev.preventDefault();const n=val("aN"),pin=val("aP");
   if(Auth.mode==="setup")Auth.setupOwner(n,pin,val("aP2"));else Auth.login(n,pin);});
-document.addEventListener("change",ev=>{if(invChange(ev))return;if((ev.target.id==="hFrom"||ev.target.id==="hTo")&&ui.sheet){ui.sheet.from=val("hFrom");ui.sheet.to=val("hTo");if(ui.sheet.from>ui.sheet.to)[ui.sheet.from,ui.sheet.to]=[ui.sheet.to,ui.sheet.from];render();return;}if((ev.target.id==="opFrom"||ev.target.id==="opTo")&&ui.sheet&&ui.sheet.type==="ordPdf"){const S=ui.sheet;S.from=val("opFrom")||S.from;S.to=val("opTo")||S.to;if(S.from>S.to)[S.from,S.to]=[S.to,S.from];S.q="";render();return;}if(ev.target.id==="from"||ev.target.id==="to"){ui.from=val("from");ui.to=val("to");if(ui.from>ui.to)[ui.from,ui.to]=[ui.to,ui.from];render();}});
+document.addEventListener("change",ev=>{if(invChange(ev))return;if(ev.target.id==="mImg"&&ui.sheet&&ui.sheet.type==="menuEdit"){menuPhoto(ev.target.files&&ev.target.files[0]);return;}if((ev.target.id==="hFrom"||ev.target.id==="hTo")&&ui.sheet){ui.sheet.from=val("hFrom");ui.sheet.to=val("hTo");if(ui.sheet.from>ui.sheet.to)[ui.sheet.from,ui.sheet.to]=[ui.sheet.to,ui.sheet.from];render();return;}if((ev.target.id==="opFrom"||ev.target.id==="opTo")&&ui.sheet&&ui.sheet.type==="ordPdf"){const S=ui.sheet;S.from=val("opFrom")||S.from;S.to=val("opTo")||S.to;if(S.from>S.to)[S.from,S.to]=[S.to,S.from];S.q="";render();return;}if(ev.target.id==="from"||ev.target.id==="to"){ui.from=val("from");ui.to=val("to");if(ui.from>ui.to)[ui.from,ui.to]=[ui.to,ui.from];render();}});
 Auth.init();
 </script>
 </body>
