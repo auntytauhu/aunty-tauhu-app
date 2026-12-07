@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { handle, customerFee, pickupAt, e164, slotMs, type Deps, type Delivery } from '../supabase/functions/delivery/handler.ts';
 
 const S = { mode: 'lalamove', buffer: 500, roundTo: 100, minFee: 800, absorb: 500, service: 'MOTORCYCLE', lead: 45, maxKm: 40,
-  pickupLat: 3.0068, pickupLng: 101.5987, pickupAddress: 'HQ' };
+  pickupLat: 3.0068, pickupLng: 101.5987, pickupAddress: 'HQ',
+  outlets: [{ id: 'hq', name: 'HQ Saujana Puchong', address: 'HQ', lat: 3.0068, lng: 101.5987, phone: '', from: '' },
+    { id: 'cm', name: 'Kiosk KW07, Central Market', address: 'Santa Grand Classic Hotel, Lebuh Pudu', lat: 3.14605, lng: 101.6958, phone: '011-2222 3333', from: '1:00 PM' }] };
 let NOW = Date.parse('2026-12-07T01:00:00Z'); // 9:00 AM Malaysia
 
 function setup(over: Partial<{ price: string; lmReady: boolean; role: string; status: number }> = {}) {
@@ -15,6 +17,7 @@ function setup(over: Partial<{ price: string; lmReady: boolean; role: string; st
       paid: true, status: 'new', track: 'k1', delivery: { fee: 2400, address: '50 Jalan PJS 2D/7', lat: 3.08, lng: 101.62, mapAddress: 'PJS 2D/7, Petaling Jaya', note: 'call first' } },
     o2: { id: 'o2', no: 'AT-0101', date: '2026-12-07', time: '3:00 PM', customer: 'Ali', phone: '0123456789', paid: false, status: 'new', delivery: { fee: 2400, address: 'x', lat: 3.08, lng: 101.62 } },
     o3: { id: 'o3', no: 'AT-0102', date: '2026-12-07', time: '3:00 PM', customer: 'Ali', phone: '0123456789', paid: true, status: 'new', delivery: { fee: 0, feeTbc: true, address: 'old order' } },
+    o5: { id: 'o5', no: 'AT-0104', date: '2026-12-07', time: '3:00 PM', customer: 'Mei', phone: '0123456789', paid: true, status: 'new', loc: 'cm', delivery: { fee: 2400, address: 'z', lat: 3.15, lng: 101.70 } },
     o4: { id: 'o4', no: 'AT-0103', date: '2026-12-07', time: '9:30 AM', customer: 'Ah Kow', phone: '0123456789', paid: true, status: 'new', delivery: { fee: 1000, address: 'y', lat: 3.08, lng: 101.62 } },
   };
   let price = over.price ?? '18.40';
@@ -159,4 +162,21 @@ await t('cancel, tip, owner-only test', async () => {
   const o = setup({ role: 'owner' });
   await rejects(handle(o.deps, o.req(), { action: 'test' }), /keys did not work/); // fake /v3/cities = 404
 });
+await t('Central Market outlet: quote + booking pick up at Santa Grand, sender = kiosk staff phone; before 1 PM refused', async () => {
+  const x = setup();
+  const q: any = await handle(x.deps, x.req(false), { action: 'quote', loc: 'cm', lat: 3.15, lng: 101.70, address: 'Jalan Ampang 1', date: '2026-12-07', time: '3:00 PM' });
+  assert.equal(x.quotes[0].loc, 'cm');
+  assert.equal(x.calls[0].body.data.stops[0].address, 'Santa Grand Classic Hotel, Lebuh Pudu');
+  assert.equal(x.calls[0].body.data.stops[0].coordinates.lat, '3.14605');
+  assert.ok(q.km > 0);
+  await rejects(handle(x.deps, x.req(false), { action: 'quote', loc: 'cm', lat: 3.15, lng: 101.70, address: 'Jalan Ampang 1', date: '2026-12-07', time: '11:00 AM' }), /from 1:00 PM/);
+  const b: any = await handle(x.deps, x.req(), { action: 'book', order_id: 'o5' });
+  const o = x.calls.find((c) => c.path === '/v3/orders')!;
+  assert.equal(o.body.data.sender.phone, '+601122223333');
+  assert.match(o.body.data.sender.name, /Central Market/);
+  assert.equal(b.delivery.lm_order_id, 'LM1');
+  const qb = x.calls.filter((c) => c.path === '/v3/quotations').pop()!;
+  assert.equal(qb.body.data.stops[0].address, 'Santa Grand Classic Hotel, Lebuh Pudu');
+});
+
 console.log(`\n${n} tests passed`);

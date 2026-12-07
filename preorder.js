@@ -11,6 +11,26 @@
    staff tap Paid → on the delivery day staff tap "Book Lalamove" → customer follows the rider on track.html */
 const DELIVERY_DEFAULTS={mode:"manual",buffer:500,roundTo:100,minFee:800,absorb:500,service:"MOTORCYCLE",lead:45,maxKm:40,pickupLat:3.0068,pickupLng:101.5987,pickupAddress:"12-1 SP 3/5 Taman Saujana Puchong 47100 Puchong, Selangor"};
 const LM_ON=()=>DB.delivery&&DB.delivery.mode==="lalamove";
+/* outlets: where the customer picks up / where the rider collects. Central Market: rider collects at Santa Grand Classic Hotel. */
+const OUTLET_DEFAULTS=[{id:"hq",name:"HQ Saujana Puchong",address:"12-1 SP 3/5 Taman Saujana Puchong 47100 Puchong, Selangor",lat:3.0068,lng:101.5987,phone:"",from:"",maps:""},
+  {id:"cm",name:"Kiosk Bake with Aidan KW07, Central Market",address:"Santa Grand Classic Hotel, No 1 & 3 Lebuh Pudu, 50050 Kuala Lumpur",lat:3.14605,lng:101.6958,phone:"",from:"1:00 PM",maps:"https://maps.google.com/?q=Central+Market+Kuala+Lumpur"}];
+const OUTLETS=()=>{const d=DB.delivery||{};return Array.isArray(d.outlets)&&d.outlets.length?d.outlets:OUTLET_DEFAULTS.map(o=>o.id==="hq"?{...o,address:d.pickupAddress||o.address,lat:d.pickupLat||o.lat,lng:d.pickupLng||o.lng}:o);};
+const outletOf=o=>OUTLETS().find(x=>x.id===(o&&o.loc||"hq"))||OUTLETS()[0];
+const outletShort=x=>x.id==="hq"?"HQ":(x.name.split(",").pop()||x.name).trim();
+const outletMaps=x=>x.maps||`https://maps.google.com/?q=${x.lat},${x.lng}`;
+const outletBadge=o=>OUTLETS().length>1?`<span class="badge ${outletOf(o).id==="hq"?"b-navy":"b-amber"}">${esc(outletShort(outletOf(o)))}</span>`:"";
+const itemNote=i=>i.note?`<div class="inote">↳ ${esc(i.note)}</div>`:"";
+function readyMsg(o){const x=outletOf(o);return[`Hi ${o.customer}! Your Aunty Tauhu order ${o.no} is ready for pick up 🎉`,``,`Pick up at: ${x.name}`,`Location: ${outletMaps(x)}`,``,
+  ...o.items.map(i=>`${i.qty} x ${i.name}`),``,`Please show this message when you collect. Thank you!`].join("\n");}
+function grabMsg(o){return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is on the way with a Grab rider 🛵`,``,`Track your rider here: ${o.grab.link}`,``,`Thank you!`].join("\n");}
+/* buttons after the order is made: ready for pick up / Grab link when Lalamove has no rider */
+function dispatchBlock(o){if(o.status==="cancelled"||o.channel!=="direct")return"";
+  if(!o.delivery)return`<div class="lmbox"><button class="btn wa block" data-a="preReady" data-id="${o.id}" ${o.phone?"":"disabled"}>WhatsApp: order ready for pick up</button>
+    <div class="muted" style="margin-top:4px;text-align:center">${o.readyAt?`Sent ${fmtT(o.readyAt)} by ${esc(o.readyBy||"")} · `:""}Includes the ${esc(outletShort(outletOf(o)))} location.</div></div>`;
+  const g=o.grab&&o.grab.link?o.grab:null;
+  return`<div class="lmbox"><b>Grab rider</b> <span class="muted">(if Lalamove has no rider)</span>
+    <div class="row" style="gap:6px;margin-top:6px"><input class="grabin" id="grab_${o.id}" inputmode="url" placeholder="Paste the Grab tracking link" value="${esc(g?g.link:"")}"><button class="btn sm" data-a="preGrabSave" data-id="${o.id}">Save</button></div>
+    ${g?`<button class="btn wa block" style="margin-top:8px" data-a="preGrabSend" data-id="${o.id}" ${o.phone?"":"disabled"}>Send Grab link on WhatsApp</button>${g.sentAt?`<div class="muted" style="text-align:center;margin-top:4px">Sent ${fmtT(g.sentAt)} by ${esc(g.sentBy||"")}</div>`:""}`:""}</div>`;}
 const dlvOf=o=>(DB.dlv||[]).find(d=>d.order_id===o.id);
 const LM_DEAD=["CANCELED","REJECTED","EXPIRED"];
 const LM_LABEL={ASSIGNING_DRIVER:["Finding rider","b-amber"],ON_GOING:["Rider on the way to shop","b-navy"],PICKED_UP:["Picked up · on the way","b-navy"],COMPLETED:["Delivered","b-green"],CANCELED:["Booking cancelled","b-red"],REJECTED:["Rider rejected","b-red"],EXPIRED:["No rider found","b-red"]};
@@ -22,7 +42,7 @@ async function lmCall(body){
   if(data&&data.error)throw new Error(data.error);return data;}
 function lmKeep(d){if(!d)return;DB.dlv=(DB.dlv||[]).filter(x=>x.order_id!==d.order_id);DB.dlv.push(d);Sync.cache();}
 function trackMsg(o){const d=dlvOf(o);return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is ${d&&d.status==="PICKED_UP"?"on the way":"booked with Lalamove"}!`,``,
-  ...(d&&d.driver&&d.driver.name?[`Rider: ${d.driver.name}${d.driver.plate?` (${d.driver.plate})`:""}`]:[]),`Follow your order here: ${TRACK_URL(o)}`,``,`Thank you!`].join("\n");}
+  ...(d&&d.driver&&d.driver.name?[`Rider: ${d.driver.name}${d.driver.plate?` (${d.driver.plate})`:""}`]:[]),...(d&&d.share_link?[`Lalamove live map: ${d.share_link}`]:[]),`Follow your order here: ${TRACK_URL(o)}`,``,`Thank you!`].join("\n");}
 function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
   const d=dlvOf(o),live=d&&d.lm_order_id&&!LM_DEAD.includes(d.status),paid=custPaid(o),t=today(),busy=ui.lmBusy===o.id;
   if(!hasPin(o))return`<div class="lmbox muted">No map pin on this order (came in before Lalamove was on). Book it in the Lalamove app.</div>`;
@@ -30,7 +50,7 @@ function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
     return`<div class="lmbox"><div class="row between"><b>Lalamove</b><span class="badge ${c}">${l}</span></div>
      ${d.driver&&d.driver.name?`<div style="margin-top:6px">🛵 <b>${esc(d.driver.name)}</b> ${esc(d.driver.plate||"")} ${d.driver.phone?`· <a href="tel:${esc(d.driver.phone)}">${esc(d.driver.phone)}</a>`:""}</div>`:""}
      <div class="muted" style="margin-top:4px">Lalamove RM${s2d(d.price||0)}${d.priority_fee?` + tip RM${s2d(d.priority_fee)}`:""} · customer paid ${RM(o.delivery.fee)} · booked by ${esc(d.booked_by||"")}</div>
-     <button class="btn wa block" style="margin-top:8px" data-a="preTrack" data-id="${o.id}">Send tracking link on WhatsApp</button>
+     <button class="btn wa block" style="margin-top:8px" data-a="preTrack" data-id="${o.id}">Send Lalamove link on WhatsApp</button>
      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm sec" data-a="preLmRefresh" data-id="${o.id}" ${busy?"disabled":""}>↻ Update</button>
       ${d.share_link?`<a class="btn sm sec" style="text-decoration:none" href="${esc(d.share_link)}" target="_blank" rel="noopener">Live map</a>`:""}
       ${d.status==="ASSIGNING_DRIVER"?`<button class="btn sm sec" data-a="preLmTip" data-id="${o.id}" ${busy?"disabled":""}>Tip rider +RM2</button><button class="btn sm ghost" style="color:var(--red)" data-a="preLmCancel" data-id="${o.id}" ${busy?"disabled":""}>Cancel booking</button>`:""}</div></div>`;}
@@ -65,10 +85,15 @@ function dlvSettingsCard(){const d=Object.assign({...DELIVERY_DEFAULTS},DB.deliv
    <div class="hint" style="margin:-4px 0 10px">Customer pays Lalamove price + this, rounded up. E.g. Lalamove RM18.40 → customer RM${s2d(Math.max(d.minFee,Math.ceil((1840+d.buffer)/Math.max(1,d.roundTo))*Math.max(1,d.roundTo)))}.</div>
    <div class="grid2"><div class="field"><label>Book without asking if Lalamove is up to (RM) more</label><input id="dlA" inputmode="decimal" value="${s2d(d.absorb)}"></div>
     <div class="field"><label>Rider picks up (minutes before the time)</label><input id="dlL" inputmode="numeric" value="${d.lead}"></div></div>
-   <div class="field"><label>Pick up address (HQ)</label><input id="dlPA" value="${esc(d.pickupAddress)}"></div>
-   <div class="grid2"><div class="field"><label>HQ latitude</label><input id="dlLat" inputmode="decimal" value="${d.pickupLat}"></div><div class="field"><label>HQ longitude</label><input id="dlLng" inputmode="decimal" value="${d.pickupLng}"></div></div>
-   <div class="hint" style="margin:-4px 0 10px">At HQ, tap <b>Use my location here</b> to fill these in exactly.</div>
-   <button class="btn sm sec block" data-a="preDlvHere">📍 Use my location here</button>
+   <h3 style="margin:14px 0 6px">Outlets</h3>
+   ${OUTLETS().map(x=>{const f=b=>x.id==="hq"?b:b+"_"+x.id;return`<div class="card" style="background:var(--b50)"><b>${esc(x.name)}</b>
+     <div class="field" style="margin-top:8px"><label>Name shown to customers</label><input id="${f("dlON")}" value="${esc(x.name)}"></div>
+     <div class="field"><label>Lalamove pick up address${x.id==="cm"?" (rider collects at Santa Grand Classic Hotel)":""}</label><input id="${f("dlPA")}" value="${esc(x.address)}"></div>
+     <div class="grid2"><div class="field"><label>Latitude</label><input id="${f("dlLat")}" inputmode="decimal" value="${x.lat}"></div><div class="field"><label>Longitude</label><input id="${f("dlLng")}" inputmode="decimal" value="${x.lng}"></div></div>
+     <button class="btn sm sec block" style="margin:-4px 0 10px" data-a="preDlvHere" data-id="${x.id}">📍 Use my location here</button>
+     <div class="grid2"><div class="field"><label>Staff phone (for the rider)</label><input id="${f("dlOP")}" type="tel" placeholder="${esc(DB.business.phone||"019-311 1128")}" value="${esc(x.phone||"")}"></div>
+      <div class="field"><label>Orders from</label><select id="${f("dlOF")}"><option value="">Any time</option>${TIME_SLOTS.map(t=>`<option ${x.from===t?"selected":""}>${t}</option>`).join("")}</select></div></div>
+     <div class="field" style="margin:0"><label>Google Maps link for customers (pick up)</label><input id="${f("dlOM")}" inputmode="url" placeholder="Leave empty to use the pin" value="${esc(x.maps||"")}"></div></div>`;}).join("")}
    <button class="btn block" style="margin-top:8px" data-a="preDlvSave">Save delivery settings</button>
    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm sec grow" data-a="preDlvTest">Test Lalamove keys</button><button class="btn sm sec grow" data-a="preDlvHook">Turn on live rider updates</button></div></div>`;}
 const preList=()=>DB.orders.filter(o=>o.src==="form"&&o.status!=="cancelled");
@@ -91,9 +116,9 @@ async function preShareQr(o){
   catch(e){if(e&&e.name==="AbortError")return false;console.error(e);toast("Couldn't share. Use 'Send total on WhatsApp'.",true);return false;}}
 function preCard(o){const own=API.isOwner(),need=preNeedsFee(o),paid=custPaid(o),items=itemsTotal(o);
   return`<div class="card pcard" data-name="${esc((o.customer+" "+o.no+" "+(o.phone||"")).toLowerCase())}">
-   <button class="ph" data-a="order" data-id="${o.id}">${o.time?`<div class="tpill">${tShort(o.time)}</div>`:""}<div class="grow"><b>${esc(o.customer)}</b> <span class="muted">${o.no}</span><div class="muted">${dayName(o.date)} ${fmtDs(o.date)}${o.time?" · "+esc(o.time):""} · ${o.delivery?"Delivery":"Pick up"}</div></div>
+   <button class="ph" data-a="order" data-id="${o.id}">${o.time?`<div class="tpill">${tShort(o.time)}</div>`:""}<div class="grow"><b>${esc(o.customer)}</b> <span class="muted">${o.no}</span><div class="muted">${dayName(o.date)} ${fmtDs(o.date)}${o.time?" · "+esc(o.time):""} · ${o.delivery?"Delivery":"Pick up"} ${outletBadge(o)}</div></div>
     <span class="badge ${paid?"b-green":need?"b-amber":"b-red"}">${paid?"Paid":need?"Set delivery":"Not paid"}</span></button>
-   <div class="pitems">${o.items.map(i=>`<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</div>
+   <div class="pitems">${o.items.map(i=>`<div>${i.qty} × ${esc(i.name)}${itemNote(i)}</div>`).join("")}</div>
    ${o.delivery?`<div class="paddr"><div class="grow"><small>Address</small>${esc(o.delivery.address)}</div><button class="btn sm ghost" data-a="preCopy" data-id="${o.id}">Copy</button></div>`:""}
    ${o.delivery&&o.delivery.note?`<div class="pnote"><b>🛵 Rider:</b> ${esc(o.delivery.note)}</div>`:""}
    ${o.notes?`<div class="pnote"><b>🍳 Kitchen:</b> ${esc(o.notes)}</div>`:""}
@@ -105,7 +130,7 @@ function preCard(o){const own=API.isOwner(),need=preNeedsFee(o),paid=custPaid(o)
     ${o.sentAt?`<div class="muted" style="text-align:center;margin-top:4px">Total sent ${fmtT(o.sentAt)} by ${esc(o.sentBy||"")}${o.sentTotal!==orderTotal(o)?` · <b style="color:var(--red)">total changed since, send again</b>`:""}</div>`:""}`}
    <div class="seg" style="margin:10px 0 0">${[["no","Not paid"],["yes","Paid"]].map(([k,l])=>`<button class="${(k==="yes")===paid?"on":""}" data-a="prePaid" data-id="${o.id}:${k}" ${need&&k==="yes"?"disabled":""}>${l}</button>`).join("")}</div>
    ${paid&&o.paidAt?`<div class="muted" style="text-align:center;margin-top:4px">Paid ${fmtT(o.paidAt)}${o.paidBy?" · "+esc(o.paidBy):""}. You can proceed.</div>`:""}
-   ${lmBlock(o)}</div>`;}
+   ${lmBlock(o)}${paid||o.status==="ready"?dispatchBlock(o):""}</div>`;}
 function preView(){const f=ui.preF||"todo",all=preList(),todo=all.filter(o=>!custPaid(o)),t=today();
   let list=f==="todo"?todo:f==="paid"?all.filter(o=>custPaid(o)&&o.date>=t):all;
   const srt=(a,b)=>a.date.localeCompare(b.date)||tMin(a.time)-tMin(b.time);list=[...list].sort(f==="all"?(a,b)=>-srt(a,b):srt);
@@ -129,14 +154,25 @@ function preClick(a,id,el){const o=id&&DB.orders.find(x=>x.id===String(id).split
     case"preTrack":{API.log("Tracking link sent",`${o.no} ${o.customer}`);save();window.open(`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(trackMsg(o))}`,"_blank");return false;}
     case"preDlvMode":DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{mode:id});API.log("Delivery mode",id==="lalamove"?"Lalamove (automatic)":"Staff type the charge");save();toast(id==="lalamove"?"Customers now see the Lalamove charge on the order form":"Back to staff typing the charge");return;
     case"preDlvSave":{const n=(v,lo,hi)=>{const x=Number(String(v).replace(/[^0-9.\-]/g,""));return String(v).trim()!==""&&isFinite(x)&&x>=lo&&x<=hi?x:null;};
-      const b=n(val("dlB"),0,50),m=n(val("dlM"),0,100),r=n(val("dlR"),0.1,10),ab=n(val("dlA"),0,50),l=n(val("dlL"),0,180),la=n(val("dlLat"),0.8,7.5),lg=n(val("dlLng"),99.5,119.5),pa=val("dlPA");
-      if([b,m,r,ab,l,la,lg].some(x=>x===null)||pa.length<10){toast("Please check the numbers (HQ latitude/longitude must be in Malaysia).",true);return false;}
-      DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{buffer:Math.round(b*100),minFee:Math.round(m*100),roundTo:Math.round(r*100),absorb:Math.round(ab*100),lead:Math.round(l),pickupLat:la,pickupLng:lg,pickupAddress:pa});
+      const b=n(val("dlB"),0,50),m=n(val("dlM"),0,100),r=n(val("dlR"),0.1,10),ab=n(val("dlA"),0,50),l=n(val("dlL"),0,180);
+      if([b,m,r,ab,l].some(x=>x===null)){toast("Please check the numbers.",true);return false;}
+      const outs=[];for(const x of OUTLETS()){const f=k=>x.id==="hq"?k:k+"_"+x.id,la=n(val(f("dlLat")),0.8,7.5),lg=n(val(f("dlLng")),99.5,119.5),pa=val(f("dlPA")).trim(),nm=val(f("dlON")).trim()||x.name,mp=val(f("dlOM")).trim();
+        if(la===null||lg===null||pa.length<10){toast(`${nm}: check the address and latitude/longitude (must be in Malaysia).`,true);return false;}
+        if(mp&&!/^https:\/\/\S+$/i.test(mp)){toast(`${nm}: the Google Maps link must start with https://`,true);return false;}
+        outs.push({...x,name:nm.slice(0,80),address:pa.slice(0,200),lat:la,lng:lg,phone:val(f("dlOP")).trim().slice(0,20),from:val(f("dlOF")),maps:mp});}
+      const hq=outs.find(x=>x.id==="hq")||outs[0];
+      DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{buffer:Math.round(b*100),minFee:Math.round(m*100),roundTo:Math.round(r*100),absorb:Math.round(ab*100),lead:Math.round(l),pickupLat:hq.lat,pickupLng:hq.lng,pickupAddress:hq.address,outlets:outs});
       API.log("Delivery settings saved",`+RM${b} · min RM${m}`);save();toast("Delivery settings saved");return;}
     case"preDlvHere":{if(!navigator.geolocation){toast("This phone can't share location",true);return false;}
-      navigator.geolocation.getCurrentPosition(p=>{const a=document.getElementById("dlLat"),b=document.getElementById("dlLng");if(a)a.value=p.coords.latitude.toFixed(6);if(b)b.value=p.coords.longitude.toFixed(6);toast("Location filled in. Tap Save delivery settings.");},()=>toast("Location is off for this app",true),{enableHighAccuracy:true,timeout:10000});return false;}
+      const sfx=id&&id!=="hq"?"_"+id:"";navigator.geolocation.getCurrentPosition(p=>{const a=document.getElementById("dlLat"+sfx),b=document.getElementById("dlLng"+sfx);if(a)a.value=p.coords.latitude.toFixed(6);if(b)b.value=p.coords.longitude.toFixed(6);toast("Location filled in. Tap Save delivery settings.");},()=>toast("Location is off for this app",true),{enableHighAccuracy:true,timeout:10000});return false;}
     case"preDlvTest":lmCall({action:"test"}).then(()=>toast("Lalamove keys work ✓")).catch(e=>toast(e.message,true));return false;
     case"preDlvHook":lmCall({action:"webhook_on"}).then(()=>toast("Live rider updates are on ✓")).catch(e=>toast(e.message,true));return false;
+    case"preReady":{o.readyAt=Date.now();o.readyBy=API.me.name;if(o.status==="new")o.status="ready";API.log("Ready for pick up sent",`${o.no} ${o.customer}`);save();
+      window.open(`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(readyMsg(o))}`,"_blank");return;}
+    case"preGrabSave":{const v=val("grab_"+o.id).trim();if(v&&!/^https?:\/\/\S+$/i.test(v)){toast("Paste the full Grab link (starts with https://)",true);return false;}
+      o.grab=v?{link:v.replace(/^http:/i,"https:"),by:API.me.name,at:Date.now()}:null;if(!v)delete o.grab;API.log(v?"Grab link saved":"Grab link removed",o.no);save();toast(v?"Grab link saved":"Grab link removed");return;}
+    case"preGrabSend":{if(!o.grab)return false;o.grab.sentAt=Date.now();o.grab.sentBy=API.me.name;API.log("Grab link sent",`${o.no} ${o.customer}`);save();
+      window.open(`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(grabMsg(o))}`,"_blank");return;}
     case"prePushOn":Push.on();return false;
     case"prePushOff":Push.off();return false;
     case"prePushTest":Push.test();return false;

@@ -48,6 +48,9 @@ h2{font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--brown
 .ok{text-align:center;padding:10px 0}.ok .tick{width:64px;height:64px;border-radius:50%;background:var(--green-bg);color:var(--green);font-size:34px;line-height:64px;margin:8px auto}
 .sum{text-align:left;margin:14px 0}.sum .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--b200)}.sum .r:last-child{border:0}
 .muted{color:#6b6f78}
+.outs{display:grid;gap:8px}.out{display:block;width:100%;text-align:left;border:1.5px solid var(--b300);background:#fff;border-radius:12px;padding:11px 13px;font:inherit;color:var(--navy)}
+.out b{display:block;font-size:15.5px}.out small{color:#6b6f78;font-size:13px}.out.on{border-color:var(--navy);background:var(--navy);color:#fff}.out.on small{color:#dccbab}
+.inote{width:100%;margin:6px 0 4px;border:1px solid var(--b300);border-radius:10px;padding:9px 10px;font:inherit;font-size:16px;background:#fff}
 .mimg{flex:none;width:68px;height:68px;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--b100)}.mimg img{width:100%;height:100%;object-fit:cover;display:block}
 .it .n .dsc{display:block;color:#6b6f78;font-size:13px;line-height:1.3;margin:1px 0 2px}
 .zoom{position:fixed;inset:0;background:rgba(14,23,38,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:50}
@@ -90,32 +93,35 @@ const hm=s=>{const[a,b]=String(s||"0:0").split(":");return(+a)*60+(+b);};
 const nowMin=()=>hm(S.now)+Math.floor((Date.now()-S.loadedAt)/60000);
 const sameDayOpen=()=>nowMin()<hm(S.cutoff);
 const minDate=()=>sameDayOpen()?S.today:addDays(S.today,1);
-const slotOk=t=>S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin());
-const S={lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
-const ERR={rider_note:"The note for the rider is too long (max 200 letters).",name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
+const outlet=()=>S.outlets.find(o=>o.id===S.loc)||S.outlets[0]||{id:"hq",name:"HQ Saujana Puchong",from:""};
+/* outlet opening (Central Market: from 1:00 PM) + same-day rules */
+const slotOk=t=>(!outlet().from||slotMin(t)>=slotMin(outlet().from))&&(S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin()));
+const S={loc:"hq",outlets:[],inote:{},lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
+const ERR={outlet_time:"This outlet is open for orders from 1:00 PM. Please choose a later time.",outlet:"Please choose the outlet again.",rider_note:"The note for the rider is too long (max 200 letters).",name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
   date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us.",quote:"Please wait for the delivery charge, then send again.",pin:"Please put the pin on your delivery address on the map."};
 const mOf=k=>S.menu.find(m=>m.id===k.split("|")[0]),qOf=id=>Object.entries(S.qty).filter(([k])=>k.split("|")[0]===id).reduce((a,[,q])=>a+q,0);
 const itemsSum=()=>Object.entries(S.qty).reduce((a,[k,q])=>a+q*(mOf(k)?mOf(k).price:0),0),total=()=>itemsSum()+(S.lm&&S.del&&S.quote?S.quote.fee:0),count=()=>Object.values(S.qty).reduce((a,b)=>a+b,0);
-const lines=()=>S.menu.flatMap(m=>(isAdd(m)?[""]:OPTS).filter(o=>S.qty[m.id+"|"+o]).map(o=>({m,opt:o,qty:S.qty[m.id+"|"+o],name:m.name+(o?" - "+o:"")})));
+const lines=()=>S.menu.flatMap(m=>(isAdd(m)?[""]:OPTS).filter(o=>S.qty[m.id+"|"+o]).map(o=>({m,opt:o,qty:S.qty[m.id+"|"+o],name:m.name+(o?" - "+o:""),note:(S.inote[m.id]||"").trim()})));
 const waLink=(txt)=>{let p=String(S.shop.phone||"").replace(/\D/g,"");if(p.startsWith("0"))p="6"+p;return`https://wa.me/${p}?text=${encodeURIComponent(txt)}`;};
 
 async function load(){
   const{data,error}=await sb.rpc("order_form_info");
   if(error||!data){app.innerHTML=`<div class="err">Couldn't load the menu. Please check your connection and refresh.</div>`;return;}
-  Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],shop:data.shop||{},today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);render();}
+  Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],outlets:(data.outlets&&data.outlets.length?data.outlets:[{id:"hq",name:"HQ Saujana Puchong",from:""}]),shop:data.shop||{},today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);render();}
 
 function form(){
   const cats=[...new Set(S.menu.map(m=>m.cat))];
   return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"><h1>Order form</h1><p class="sub">Choose your order, then send it to us on WhatsApp.</p></header>
   ${cats.map(c=>`<h2>${esc(c)}</h2><div class="card">${S.menu.filter(m=>m.cat===c).map(item).join("")}</div>`).join("")}
+  <h2>Outlet</h2><div class="box"><div class="outs">${S.outlets.map(o=>`<button type="button" class="out ${S.loc===o.id?"on":""}" data-a="loc" data-id="${esc(o.id)}"><b>${esc(o.name)}</b><small>${o.from?`Pick up &amp; delivery from ${esc(o.from)}`:"Pick up &amp; delivery"}</small></button>`).join("")}</div></div>
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
-    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">We will reply on WhatsApp with the pick up place.</div>`}</div>
+    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
   <h2>Your details</h2><div class="box">
     <div class="field"><label for="fName">Name</label><input id="fName" maxlength="60" autocomplete="name" autocapitalize="words" value="${esc(S.name)}"></div>
     <div class="field"><label for="fPhone">Phone (WhatsApp)</label><input id="fPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="012-345 6789" value="${esc(S.phone)}"></div>
-    <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Leave the box empty, extra sauce, less spicy">${esc(S.notes)}</textarea></div></div>
+    <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Extra kerak telur or cili potong">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
   ${S.lm?`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Place order</b>. You will see the total${S.del?" (including delivery)":""} and our DuitNow QR. Pay, then send us the receipt on WhatsApp.</div>`
    :`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Send via WhatsApp</b>. WhatsApp opens with your full order. Just press send. We will reply with the total to pay${S.del?" (including delivery)":""}.</div>`}
@@ -138,7 +144,7 @@ function feeLine(){
 /* ---- map (one Leaflet map kept alive between redraws) ---- */
 let MAP=null,PIN=null;const mapBox=document.createElement("div");mapBox.id="mapBox";
 function mountMap(){const slot=document.getElementById("mapSlot");if(!slot)return;slot.appendChild(mapBox);
-  if(!MAP){const c=S.pin||[S.hq.pickupLat||3.0068,S.hq.pickupLng||101.5987];
+  if(!MAP){const c=S.pin||[outlet().lat||S.hq.pickupLat||3.0068,outlet().lng||S.hq.pickupLng||101.5987];
     MAP=L.map(mapBox,{zoomControl:true,attributionControl:true}).setView(c,S.pin?17:12);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(MAP);
     MAP.on("click",e=>setPin(e.latlng.lat,e.latlng.lng,false));}
@@ -156,13 +162,13 @@ function toastErr(m){S.qErr="";S.err=m;render();const el=$("#err");if(el)el.scro
 /* ---- live delivery charge ---- */
 let qTimer=null,qSeq=0;
 function askQuote(){read();clearTimeout(qTimer);
-  const key=S.pin?[S.pin[0].toFixed(5),S.pin[1].toFixed(5),S.date,S.time,S.address.trim()].join("|"):"";
+  const key=S.pin?[S.loc,S.pin[0].toFixed(5),S.pin[1].toFixed(5),S.date,S.time,S.address.trim()].join("|"):"";
   if(key===S.qKey&&(S.quote||S.qBusy))return;
   S.quote=null;S.qErr="";S.qKey=key;
   if(!S.lm||!S.del||!S.pin||!S.time||!S.date||S.address.trim().length<10){S.qBusy=false;paintFee();return;}
   S.qBusy=true;paintFee();const my=++qSeq;
   qTimer=setTimeout(async()=>{
-    const{data,error}=await sb.functions.invoke("delivery",{body:{action:"quote",lat:S.pin[0],lng:S.pin[1],address:S.address.trim(),date:S.date,time:S.time}});
+    const{data,error}=await sb.functions.invoke("delivery",{body:{action:"quote",loc:S.loc,lat:S.pin[0],lng:S.pin[1],address:S.address.trim(),date:S.date,time:S.time}});
     if(my!==qSeq)return;S.qBusy=false;
     if(error||!data||data.error){let m=data&&data.error;if(!m&&error){try{m=(await error.context.json()).error;}catch(_){}}S.qErr=m||"Couldn't get the delivery charge. Please try again.";S.quote=null;}
     else S.quote=data;
@@ -175,13 +181,14 @@ function item(m){const q=qOf(m.id),add=isAdd(m),open=S.open[m.id]||q>0;
   const ch=OPTS.filter(o=>S.qty[m.id+"|"+o]).map(o=>`${S.qty[m.id+"|"+o]} ${o}`).join(" · ");
   return`<div class="it ${q?"has":""}">${pic(m)}<div class="n"><b>${esc(m.name)}</b>${dsc(m)}<span>${RM(m.price)}</span>${ch?`<span class="chosen">${ch}</span>`:""}</div>
     ${open?"":`<button type="button" class="pick" data-a="open" data-id="${m.id}">Add</button>`}
-    ${open?`<div class="opts">${OPTS.map(o=>`<div class="opt"><b>${o}</b>${stepper(m.id+"|"+o)}</div>`).join("")}</div>`:""}</div>`;}
+    ${open?`<div class="opts">${OPTS.map(o=>`<div class="opt"><b>${o}</b>${stepper(m.id+"|"+o)}</div>`).join("")}
+      <input class="inote" data-n="${esc(m.id)}" maxlength="100" placeholder="Note for this item (optional), e.g. tak perlu salut telur" value="${esc(S.inote[m.id]||"")}"></div>`:""}</div>`;}
 function stepper(k){const q=S.qty[k]||0;return`<div class="step"><button type="button" data-a="dec" data-id="${k}" ${q?"":"disabled"} aria-label="Less">−</button><input inputmode="numeric" pattern="[0-9]*" data-q="${k}" value="${q||""}" placeholder="0" aria-label="Quantity"><button type="button" data-a="inc" data-id="${k}" aria-label="More">+</button></div>`;}
 const trackUrl=d=>location.origin+location.pathname.replace(/[^/]*$/,"")+`track.html?o=${encodeURIComponent(d.no)}&k=${encodeURIComponent(d.track||"")}`;
-function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Total paid: ${RM(d.total+(d.fee||0))}`,``,`Name: ${S.name.trim()}`,`${fmtD(d.date)}, ${d.time}`,d.delivery?`Delivery to: ${S.address.trim()}`:`Self pick up`,``,
-  ...lines().map(l=>`- ${l.qty} x ${l.name}`),``,`Receipt attached. Thank you!`,``,`Track: ${trackUrl(d)}`].join("\n");}
+function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Total paid: ${RM(d.total+(d.fee||0))}`,``,`Name: ${S.name.trim()}`,`${fmtD(d.date)}, ${d.time}`,d.delivery?`Delivery to: ${S.address.trim()}`:`Self pick up at ${outlet().name}`,``,
+  ...lines().map(l=>`- ${l.qty} x ${l.name}${l.note?` (${l.note})`:""}`),``,`Receipt attached. Thank you!`,``,`Track: ${trackUrl(d)}`].join("\n");}
 function waText(d){return[`Hi Aunty Tauhu! I would like to order:`,``,`Order no: ${d.no}`,`Name: ${S.name.trim()}`,`Phone: ${S.phone.trim()}`,`Date: ${fmtD(d.date)}`,`Time: ${d.time}`,
-  d.delivery?`Delivery address: ${S.address.trim()}`:`Self pick up`,``,`Order:`,...lines().map(l=>`- ${l.qty} x ${l.name} (${RM(l.qty*l.m.price)})`),``,`Total: ${RM(d.total)}${d.delivery?" + delivery charge":""}`,
+  d.delivery?`Delivery from ${outlet().name} to: ${S.address.trim()}`:`Self pick up at ${outlet().name}`,``,`Order:`,...lines().map(l=>`- ${l.qty} x ${l.name} (${RM(l.qty*l.m.price)})${l.note?`\n   Note: ${l.note}`:""}`),``,`Total: ${RM(d.total)}${d.delivery?" + delivery charge":""}`,
   ...(S.del&&S.rnote.trim()?[``,`Note for rider: ${S.rnote.trim()}`]:[]),...(S.notes.trim()?[``,`Note for kitchen: ${S.notes.trim()}`]:[]),...(d.track?[``,`Track my order: ${trackUrl(d)}`]:[])].join("\n");}
 
 function donePay(){const d=S.done,grand=d.total+(d.fee||0);
@@ -214,6 +221,7 @@ function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else dele
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;read();
   if(a==="inc"||a==="dec"){setQty(id,(S.qty[id]||0)+(a==="inc"?1:-1));render();return;}
   if(a==="open"){S.open[id]=true;render();return;}
+  if(a==="loc"){S.loc=id;if(S.time&&!slotOk(S.time))S.time="";S.qKey="";render();if(S.lm&&S.del)askQuote();return;}
   if(a==="zoom"){const m=S.menu.find(x=>x.id===id);if(!m||!m.img)return;const z=document.createElement("div");z.className="zoom";z.dataset.a="unzoom";
     z.innerHTML=`<img src="${esc(m.img)}" alt=""><b>${esc(m.name)}</b><span>${esc(m.desc||"")} ${RM(m.price)}</span>`;document.body.appendChild(z);return;}
   if(a==="unzoom"){b.remove();return;}
@@ -221,19 +229,19 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   if(a==="del"){S.del=id==="1";render();askQuote();return;}
   if(a==="find"){findPlace();return;}
   if(a==="here"){hereNow();return;}
-  if(a==="again"){Object.assign(S,{qty:{},open:{},notes:"",rnote:"",time:"",done:null,err:"",quote:null,qKey:""});render();scrollTo(0,0);return;}
+  if(a==="again"){Object.assign(S,{qty:{},open:{},inote:{},notes:"",rnote:"",time:"",done:null,err:"",quote:null,qKey:""});render();scrollTo(0,0);return;}
   if(a==="send"){
-    const items=Object.entries(S.qty).map(([k,qty])=>{const[id,opt]=k.split("|");return{id,qty,opt:opt||""};});
+    const items=Object.entries(S.qty).map(([k,qty])=>{const[id,opt]=k.split("|");return{id,qty,opt:opt||"",note:(S.inote[id]||"").trim().slice(0,100)};});
     if(S.time&&!slotOk(S.time))S.time="";
     const bad=!items.length?"items":(!S.date||S.date<S.today)?"date":(S.date===S.today&&!sameDayOpen())?"same_day_closed":!S.time?"time":(S.del&&S.address.trim().length<10)?"address":(S.lm&&S.del&&!S.pin)?"pin":S.name.trim().length<2?"name":S.phone.replace(/\D/g,"").length<9?"phone":(S.lm&&S.del&&!S.quote)?"quote":"";
     if(bad){S.err=ERR[bad];render();$("#err").scrollIntoView({block:"center"});return;}
     S.busy=true;S.err="";render();
-    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",notes:S.notes.trim(),riderNote:S.del?S.rnote.trim():"",delivery:S.del,date:S.date,time:S.time,items,quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
+    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",loc:S.loc,notes:S.notes.trim(),riderNote:S.del?S.rnote.trim():"",delivery:S.del,date:S.date,time:S.time,items,quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
     S.busy=false;
     if(error||!data){const k=error&&String(error.message||"").trim();if(k==="quote"){S.qKey="";askQuote();}S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
     S.done=data;render();scrollTo(0,0);
     if(S.shop.phone&&!(data.feeSet||(S.lm&&!data.delivery)))setTimeout(()=>{location.href=waLink(waText(data));},400); /* open WhatsApp with the full order */}});
-document.addEventListener("input",e=>{const t=e.target;if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
+document.addEventListener("input",e=>{const t=e.target;if(t.dataset.n){S.inote[t.dataset.n]=t.value;return;}if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
   const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}});
 document.addEventListener("change",e=>{if(e.target.id==="fDate"){read();if(S.time&&!slotOk(S.time))S.time="";render();askQuote();}});
 document.addEventListener("keydown",e=>{if(e.target.id==="fFind"&&e.key==="Enter"){e.preventDefault();findPlace();}});

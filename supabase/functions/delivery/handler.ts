@@ -14,7 +14,16 @@
 export type Settings = {
   mode: string; buffer: number; roundTo: number; minFee: number; absorb: number; service: string;
   lead: number; maxKm: number; pickupLat: number; pickupLng: number; pickupAddress: string;
+  outlets?: Outlet[];
 };
+/** A shop the rider picks up from (HQ, Central Market kiosk). from = earliest time slot, e.g. "1:00 PM". */
+export type Outlet = { id: string; name: string; address: string; lat: number; lng: number; phone?: string; from?: string; maps?: string };
+export function outletOf(s: Settings, id?: string | null): Outlet {
+  const list = Array.isArray(s.outlets) ? s.outlets : [];
+  const hq: Outlet = list.find((o) => o.id === 'hq') || { id: 'hq', name: 'HQ', address: s.pickupAddress, lat: s.pickupLat, lng: s.pickupLng };
+  const o = list.find((x) => x.id === (id || 'hq')) || hq;
+  return { ...o, lat: Number(o.lat), lng: Number(o.lng) };
+}
 export type Delivery = {
   order_id: string; lm_order_id?: string | null; status?: string | null; share_link?: string | null; price?: number | null;
   priority_fee?: number; driver?: Record<string, unknown> | null; booked_by?: string | null; booked_at?: string | null;
@@ -86,14 +95,14 @@ function lmError(json: any, fallback: string) {
   return e?.message ? `${fallback} (Lalamove: ${e.message})` : fallback;
 }
 
-async function quoteLm(deps: Deps, s: Settings, lat: number, lng: number, address: string, scheduleAt: string | null) {
+async function quoteLm(deps: Deps, s: Settings, from: Outlet, lat: number, lng: number, address: string, scheduleAt: string | null) {
   const body = {
     data: {
       ...(scheduleAt ? { scheduleAt } : {}),
       serviceType: s.service || 'MOTORCYCLE',
       language: 'en_MY',
       stops: [
-        { coordinates: { lat: String(s.pickupLat), lng: String(s.pickupLng) }, address: s.pickupAddress },
+        { coordinates: { lat: String(from.lat), lng: String(from.lng) }, address: from.address },
         { coordinates: { lat: String(lat), lng: String(lng) }, address },
       ],
       isRouteOptimized: false,
@@ -171,12 +180,15 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
     if (!(lat > 0.8 && lat < 7.5 && lng > 99.5 && lng < 119.5)) throw new Fail('Please put the pin on your address on the map.');
     if (address.length < 5) throw new Fail('Please enter the full delivery address.');
     if (!SLOTS.includes(time) || !isFinite(slotMs(date, time))) throw new Fail('Please choose the date and time first.');
-    const dist = km(s.pickupLat, s.pickupLng, lat, lng);
+    const out = outletOf(s, String(body.loc || 'hq'));
+    if (body.loc && out.id !== body.loc) throw new Fail('Please choose the outlet again.');
+    if (out.from && slotMs(date, time) < slotMs(date, out.from)) throw new Fail(`${out.name} is open for orders from ${out.from}. Please choose a later time.`);
+    const dist = km(out.lat, out.lng, lat, lng);
     if (dist > (s.maxKm || 40)) throw new Fail(`Sorry, this address is too far for delivery (about ${Math.round(dist)} km). Please choose self pick up or WhatsApp us.`);
     if ((await deps.db.quotesSince(10)) >= 150) throw new Fail('Many people are ordering right now. Please try again in a few minutes.', 429);
-    const q = await quoteLm(deps, s, lat, lng, address, pickupAt(date, time, s.lead, deps.now()));
+    const q = await quoteLm(deps, s, out, lat, lng, address, pickupAt(date, time, s.lead, deps.now()));
     const fee = customerFee(q.price, s);
-    const id = await deps.db.insertQuote({ lat, lng, address, order_date: date, order_time: time, lm_price: q.price, fee, distance_m: q.distance || null });
+    const id = await deps.db.insertQuote({ lat, lng, address, order_date: date, order_time: time, lm_price: q.price, fee, distance_m: q.distance || null, loc: out.id });
     return { quote_id: id, fee, km: q.distance ? Math.round(q.distance / 100) / 10 : Math.round(dist * 10) / 10 };
   }
 
@@ -203,7 +215,8 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
     const old = await deps.db.delivery(o.id);
     if (old && old.lm_order_id && !FINAL_BAD.includes(String(old.status))) return { delivery: old, already: true };
     const at = pickupAt(o.date, o.time, s.lead, deps.now());
-    const q = await quoteLm(deps, s, Number(del.lat), Number(del.lng), String(del.mapAddress || del.address), at);
+    const out = outletOf(s, o.loc);
+    const q = await quoteLm(deps, s, out, Number(del.lat), Number(del.lng), String(del.mapAddress || del.address), at);
     const charged = Number(del.fee || 0);
     if (q.price > charged + (s.absorb || 0) && !body.confirm) {
       return { need_confirm: true, price: q.price, charged, extra: q.price - charged };
@@ -215,7 +228,8 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
     const r = await deps.lm('POST', '/v3/orders', {
       data: {
         quotationId: q.quotationId,
-        sender: { stopId: q.stops[0].stopId, name: biz.name || 'Aunty Tauhu', phone: e164(biz.phone || '0193111128') },
+        // the staff phone of that outlet (Central Market staff change), else the business phone
+        sender: { stopId: q.stops[0].stopId, name: `${biz.name || 'Aunty Tauhu'}${out.id !== 'hq' ? ` (${out.name})` : ''}`.slice(0, 60), phone: e164(out.phone || biz.phone || '0193111128') },
         recipients: [{ stopId: q.stops[1].stopId, name: String(o.customer || 'Customer').slice(0, 60), phone: e164(o.phone), remarks }],
         isPODEnabled: false,
         metadata: { orderNo: String(o.no) },
