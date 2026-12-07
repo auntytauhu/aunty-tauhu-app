@@ -209,8 +209,9 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
       return { need_confirm: true, price: q.price, charged, extra: q.price - charged };
     }
     const biz = await deps.db.business();
-    const notes = String(o.notes || '').trim();
-    const remarks = [`Aunty Tauhu order ${o.no}`, String(del.address || ''), notes ? `Note: ${notes}` : ''].filter(Boolean).join('\n').slice(0, 1000);
+    // only the rider's note goes to Lalamove (the kitchen note stays in the app)
+    const riderNote = String(del.note || '').trim();
+    const remarks = [`Aunty Tauhu order ${o.no}`, String(del.address || ''), riderNote ? `Note: ${riderNote}` : ''].filter(Boolean).join('\n').slice(0, 1000);
     const r = await deps.lm('POST', '/v3/orders', {
       data: {
         quotationId: q.quotationId,

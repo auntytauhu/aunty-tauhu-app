@@ -11,8 +11,8 @@ function setup(over: Partial<{ price: string; lmReady: boolean; role: string; st
   const quotes: any[] = [];
   const dels = new Map<string, Delivery>();
   const orders: Record<string, any> = {
-    o1: { id: 'o1', no: 'AT-0100', date: '2026-12-07', time: '3:00 PM', customer: 'Siti Aminah', phone: '012-345 6789', notes: 'call first',
-      paid: true, status: 'new', track: 'k1', delivery: { fee: 2400, address: '50 Jalan PJS 2D/7', lat: 3.08, lng: 101.62, mapAddress: 'PJS 2D/7, Petaling Jaya' } },
+    o1: { id: 'o1', no: 'AT-0100', date: '2026-12-07', time: '3:00 PM', customer: 'Siti Aminah', phone: '012-345 6789', notes: 'leave the box empty',
+      paid: true, status: 'new', track: 'k1', delivery: { fee: 2400, address: '50 Jalan PJS 2D/7', lat: 3.08, lng: 101.62, mapAddress: 'PJS 2D/7, Petaling Jaya', note: 'call first' } },
     o2: { id: 'o2', no: 'AT-0101', date: '2026-12-07', time: '3:00 PM', customer: 'Ali', phone: '0123456789', paid: false, status: 'new', delivery: { fee: 2400, address: 'x', lat: 3.08, lng: 101.62 } },
     o3: { id: 'o3', no: 'AT-0102', date: '2026-12-07', time: '3:00 PM', customer: 'Ali', phone: '0123456789', paid: true, status: 'new', delivery: { fee: 0, feeTbc: true, address: 'old order' } },
     o4: { id: 'o4', no: 'AT-0103', date: '2026-12-07', time: '9:30 AM', customer: 'Ah Kow', phone: '0123456789', paid: true, status: 'new', delivery: { fee: 1000, address: 'y', lat: 3.08, lng: 101.62 } },
@@ -103,6 +103,7 @@ await t('book: one tap books a scheduled rider and saves tracking link', async (
   assert.deepEqual(o.body.data.sender, { stopId: 'S1', name: 'Aunty Tauhu Enterprise', phone: '+60193111128' });
   assert.equal(o.body.data.recipients[0].phone, '+60123456789');
   assert.match(o.body.data.recipients[0].remarks, /AT-0100[\s\S]*call first/);
+  assert.doesNotMatch(o.body.data.recipients[0].remarks, /leave the box empty/); // kitchen note stays in the app
   // second tap does not double book
   const r2: any = await handle(x.deps, x.req(), { action: 'book', order_id: 'o1' });
   assert.equal(r2.already, true); assert.equal(x.calls.filter((c) => c.path === '/v3/orders').length, 1);

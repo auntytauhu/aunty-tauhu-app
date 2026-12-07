@@ -101,6 +101,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 4px;b
 th{font-size:11px;color:#6b6f78;text-transform:uppercase}tfoot td{font-weight:800;border-bottom:0}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .seg .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;line-height:18px;margin-left:3px}
+.pnote{background:var(--b100);border-radius:10px;padding:6px 10px;margin:6px 0;font-size:14.5px}
 .tpill{flex:none;min-width:46px;text-align:center;background:var(--navy);color:#fff;border-radius:10px;padding:6px 4px;font-weight:800;font-size:13.5px;margin-right:10px;align-self:center}
 .chips.small .chip{padding:5px 11px;font-size:13px}
 .mphoto{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.mphoto img,.mphoto .ph0{width:88px;height:88px;border-radius:14px;object-fit:cover;flex:none}
@@ -367,7 +368,7 @@ const API={
     f.custom.forEach(c=>items.push(c.opt?{menuId:c.menuId,name:c.name,qty:c.qty,price:c.price,opt:c.opt}:{name:c.name,qty:c.qty,price:c.price,custom:true}));
     const time=TIME_SLOTS.includes(f.time)||!f.time?(f.time||""):String(f.time);
     let delivery=null;
-    if(f.channel==="direct"&&f.del.on){const fee=toSen(f.del.fee);if(fee==null)return fail("Enter the delivery charge, e.g. 8.00 (0 if free)");delivery={fee,address:String(f.del.address||"").trim()};}
+    if(f.channel==="direct"&&f.del.on){const fee=toSen(f.del.fee);if(fee==null)return fail("Enter the delivery charge, e.g. 8.00 (0 if free)");const prev=id?((DB.orders.find(x=>x.id===id)||{}).delivery||{}):{};delivery={...prev,fee,address:String(f.del.address||"").trim(),note:String(f.del.note||"").trim().slice(0,200)};delete delivery.feeTbc;if(!delivery.note)delete delivery.note;}
     if(!items.length)return fail("Add at least one item");
     const channel=f.channel==="direct"?"direct":"bwa";
     if(id){const o=DB.orders.find(x=>x.id===id);Object.assign(o,{channel,customer,phone:f.phone.trim(),date:f.date,time,notes:f.notes.trim(),items,delivery});if(channel==="direct"&&o.src!=="form"&&f.src)o.src=f.src;
@@ -611,7 +612,7 @@ function invoicePdf(o){
   pdf.y=ty+24;
   if(custPaid(o)){pdf.text(M,pdf.y-30,"PAID",{size:26,bold:true,color:[46,125,79]});}
   if(B.bank&&!custPaid(o)){pdf.need(40);pdf.text(M,pdf.y,"Payment details",{size:8.5,bold:true,color:[92,65,48]});pdf.y+=12;wrap(B.bank,9,false,W).forEach(l=>{pdf.text(M,pdf.y,l,{size:9});pdf.y+=11;});pdf.y+=6;}
-  if(o.notes){pdf.need(30);pdf.text(M,pdf.y,"Notes",{size:8.5,bold:true,color:[92,65,48]});pdf.y+=12;wrap(o.notes,9,false,W).forEach(l=>{pdf.text(M,pdf.y,l,{size:9});pdf.y+=11;});}
+  if(o.notes){pdf.need(30);pdf.text(M,pdf.y,"Note for the kitchen",{size:8.5,bold:true,color:[92,65,48]});pdf.y+=12;wrap(o.notes,9,false,W).forEach(l=>{pdf.text(M,pdf.y,l,{size:9});pdf.y+=11;});}
   pdf.ops=pdf.pages[pdf.pages.length-1];
   pdf.text(pdf.W/2,pdf.H-52,"Thank you for your order!  Dah tauhu belum?",{size:10,bold:true,align:"center",color:navy});
   pdf.text(pdf.W/2,pdf.H-38,"This is a computer-generated invoice. No signature is required.",{size:7.5,align:"center",color:grey});
@@ -666,7 +667,8 @@ function ordersPdf(from,to,ch){
       const its=o.items.length?o.items:[{name:"-",qty:0,price:0}];
       its.forEach((i,j)=>rows.push({cells:pad([j?"":`${o.customer} (${o.no})`,j?"":(o.phone||"-"),i.name,i.qty,j?"":how,j?"":st,j?"":RM(orderTotal(o))]),fill:k%2?[251,248,242]:null}));
       if(o.delivery&&o.delivery.address)rows.push({span:true,text:`Deliver to: ${o.delivery.address}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});
-      if(o.notes)rows.push({span:true,text:`Note: ${o.notes}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});});
+      if(o.delivery&&o.delivery.note)rows.push({span:true,text:`Rider: ${o.delivery.note}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});
+      if(o.notes)rows.push({span:true,text:`Kitchen: ${o.notes}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});});
     rows.push({cells:pad([`   Day total: ${l.length} order${l.length===1?"":"s"}`,"","",l.reduce((a,o)=>a+packs(o),0),"","",RM(l.reduce((a,o)=>a+orderTotal(o),0))]),bold:true,fill:[245,239,227]});});
   pdf.table(cols,rows,pad([`Total: ${list.length} orders`,"","",totP,"","",RM(totA)]));
   pdf.heading("2. Items to prepare by date");
@@ -1096,8 +1098,9 @@ function orderForm(s,err){const f=s.form,money=API.seesMoney();
    <button class="btn sec block" style="margin-top:10px" data-a="addCustom">+ Add custom item</button></div>
   ${f.channel==="direct"?`<h3>Delivery</h3><div class="card"><div class="switch"><div><b>Deliver to customer</b><div class="muted">Delivery charge is added to the order total.</div></div><button class="${f.del.on?"on":""}" data-a="fDel"></button></div>
    ${f.del.on?`<div class="field" style="margin-top:12px"><label>Delivery charge (RM)</label><input id="dF" data-d="fee" inputmode="decimal" value="${esc(f.del.fee)}" placeholder="e.g. 8.00"></div>
-   <div class="field" style="margin:0"><label>Delivery address</label><textarea id="dA" data-d="address" rows="2" placeholder="Address for the rider and invoice">${esc(f.del.address)}</textarea></div>`:""}</div>`:""}
-  <div class="field"><label>Notes (optional)</label><input id="oN" data-f="notes" value="${esc(f.notes)}" placeholder="e.g. collect 5pm, extra kuah"></div>
+   <div class="field" style="margin:0"><label>Delivery address</label><textarea id="dA" data-d="address" rows="2" placeholder="Address for the rider and invoice">${esc(f.del.address)}</textarea></div>
+   <div class="field" style="margin:10px 0 0"><label>Note for the rider (optional)</label><input id="dN" data-d="note" maxlength="200" value="${esc(f.del.note||"")}" placeholder="e.g. Call when you arrive, Block B level 3"></div>`:""}</div>`:""}
+  <div class="field"><label>Note for the kitchen (optional)</label><input id="oN" data-f="notes" value="${esc(f.notes)}" placeholder="e.g. leave the box empty, extra kuah, less spicy"></div>
   <div class="totalbar"><div class="row between" style="margin-bottom:8px"><span class="muted">${money?"Total":"Items"}</span><b id="oTotal" style="font-size:20px">${formTotalText(f)}</b></div>
   <button class="btn block brown" data-a="saveOrder">${s.id?"Save changes":"Create order"}</button></div>`;}
 function formTotal(f){let t=0;DB.menu.forEach(m=>t+=(f.qty[m.id]||0)*m.price);f.custom.forEach(c=>t+=c.qty*c.price);if(f.channel==="direct"&&f.del.on)t+=toSen(f.del.fee)||0;return t;}
@@ -1116,7 +1119,7 @@ function orderDetail(s,err){const o=DB.orders.find(x=>x.id===s.id),money=API.see
   ${o.status!=="cancelled"?`<div class="card"><b>Payment</b><div class="seg" style="margin:8px 0 4px">${[[o.src==="form"||o.pending?"pending":"unpaid","Not paid"],["paid","Paid"]].map(([k,l])=>`<button class="${(payState(o)==="paid")===(k==="paid")?"on":""}" data-a="setPay" data-id="${k}">${l}</button>`).join("")}</div>
    <div class="muted">${PAY[payState(o)].d}${payState(o)==="paid"&&o.paidAt?" Paid on "+fmtD(iso(new Date(o.paidAt)))+".":""}</div></div>`:""}
   <div class="card cust"><div class="row between"><b>Customer</b><button class="btn sm" data-a="copyLala">Copy all (Lalamove)</button></div>
-   ${[["Name",o.customer,"name"],["Phone",o.phone,"phone"],...(o.delivery?[["Address",o.delivery.address,"address"]]:[]),...(o.notes?[["Remarks",o.notes,"notes"]]:[])].map(([l,v,k])=>`<div class="crow"><div class="grow"><small>${l}</small><div style="white-space:pre-wrap">${v?esc(v):`<span class="muted">–</span>`}</div></div>${v?`<button class="btn sm ghost" data-a="copyF" data-id="${k}">Copy</button>`:""}</div>`).join("")}
+   ${[["Name",o.customer,"name"],["Phone",o.phone,"phone"],...(o.delivery?[["Address",o.delivery.address,"address"]]:[]),...(o.delivery&&o.delivery.note?[["Note for rider",o.delivery.note,"rnote"]]:[]),...(o.notes?[["Note for kitchen",o.notes,"notes"]]:[])].map(([l,v,k])=>`<div class="crow"><div class="grow"><small>${l}</small><div style="white-space:pre-wrap">${v?esc(v):`<span class="muted">–</span>`}</div></div>${v?`<button class="btn sm ghost" data-a="copyF" data-id="${k}">Copy</button>`:""}</div>`).join("")}
    ${o.phone?`<a class="btn sm ghost block" style="margin-top:8px;text-align:center;text-decoration:none" href="https://wa.me/${waNum(o.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(o.customer.split(" ")[0])}</a>`:""}</div>
   ${o.status!=="cancelled"&&o.channel==="bwa"&&API.isOwner()?`<div class="card"><div class="switch"><div><b>Claimed from BWA</b><div class="muted">${o.paid?"Already claimed.":"Not claimed yet."}</div></div><button class="${o.paid?"on":""}" data-a="paid"></button></div></div>`:""}
   ${o.status!=="cancelled"?(DL?`<button class="btn brown block" style="margin-bottom:10px" data-a="invoice">${o.invoiceNo?"Download invoice "+o.invoiceNo:"Create invoice (PDF)"}</button>`:DL===null?`<div class="note">Invoices can be downloaded when this app is opened from the Claude app.</div>`:""):""}
@@ -1186,7 +1189,7 @@ const open=s=>{ui.sheet=s;render();};
 function failed(r){if(r.ok)return false;if(ui.sheet){ui.sheet.error=r.error;render();const b=$(".err-box");if(b)b.scrollIntoView({block:"center"});}else toast(r.error,true);return true;}
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast("Copied");}catch(e){toast("Couldn't copy. Press and hold the text, then choose Copy.",true);}}
 function newForm(o){const f={channel:o?o.channel:ui.orderCh,src:o?(o.src||""):"walkin",paidNow:!o,customer:"",phone:"",date:ui.date,time:"",notes:"",qty:{},custom:[],del:{on:false,fee:"",address:""}};
-  if(o&&o.delivery)f.del={on:true,fee:o.delivery.feeTbc?"":s2d(o.delivery.fee),address:o.delivery.address||""};
+  if(o&&o.delivery)f.del={on:true,fee:o.delivery.feeTbc?"":s2d(o.delivery.fee),address:o.delivery.address||"",note:o.delivery.note||""};
   if(o){Object.assign(f,{customer:o.customer,phone:o.phone,date:o.date,time:o.time||"",notes:o.notes});o.items.forEach(i=>{if(i.opt)f.custom.push({name:i.name,qty:i.qty,price:i.price,opt:i.opt,menuId:i.menuId});else if(i.custom)f.custom.push({name:i.name,qty:i.qty,price:i.price});else if(i.menuId)f.qty[i.menuId]=(f.qty[i.menuId]||0)+i.qty;else{const m=DB.menu.find(x=>x.name===i.name);m?f.qty[m.id]=i.qty:f.custom.push({name:i.name,qty:i.qty,price:i.price});}});}
   return f;}
 function syncStep(id,n){const i=document.getElementById(id);i.value=n;
@@ -1260,8 +1263,8 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"oStatus":API.setOrderStatus(s.id,id);toast("Order "+ST_LABEL[id].toLowerCase());break;
     case"paid":API.togglePaid(s.id);break;
     case"setPay":{const r=API.setPay(s.id,id);if(failed(r))return;toast(`Marked as ${PAY[id].l.toLowerCase()}`);break;}
-    case"copyF":{const o=DB.orders.find(x=>x.id===s.id),v={name:o.customer,phone:o.phone,address:o.delivery&&o.delivery.address,notes:o.notes}[id];copyText(v||"");return;}
-    case"copyLala":{const o=DB.orders.find(x=>x.id===s.id);copyText([o.customer,o.phone,o.delivery&&o.delivery.address,o.time?`Time: ${fmtD(o.date)}, ${o.time}`:"",o.notes?"Remarks: "+o.notes:"",`Order ${o.no}`].filter(Boolean).join("\n"));return;}
+    case"copyF":{const o=DB.orders.find(x=>x.id===s.id),v={name:o.customer,phone:o.phone,address:o.delivery&&o.delivery.address,rnote:o.delivery&&o.delivery.note,notes:o.notes}[id];copyText(v||"");return;}
+    case"copyLala":{const o=DB.orders.find(x=>x.id===s.id);copyText([o.customer,o.phone,o.delivery&&o.delivery.address,o.time?`Time: ${fmtD(o.date)}, ${o.time}`:"",o.delivery&&o.delivery.note?"Note: "+o.delivery.note:"",`Order ${o.no}`].filter(Boolean).join("\n"));return;}
     case"saveFee":{const r=API.setDeliveryFee(s.id,val("dfee"));if(failed(r))return;toast("Delivery charge saved");break;}
     case"copyTotal":{const o=DB.orders.find(x=>x.id===s.id),B=DB.business;copyText([`Hi ${o.customer}, thank you for your order ${o.no}.`,...o.items.map(i=>`${i.qty} x ${i.name}: ${RM(i.qty*i.price)}`),o.delivery?`Delivery: ${RM(o.delivery.fee)}`:"",`Total to pay: ${RM(orderTotal(o))}`,B.bank?`\nPayment: ${B.bank}`:""].filter(Boolean).join("\n"));return;}
     case"formLinkCopy":copyText(FORM_URL());return;

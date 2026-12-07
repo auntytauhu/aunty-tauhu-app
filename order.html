@@ -91,8 +91,8 @@ const nowMin=()=>hm(S.now)+Math.floor((Date.now()-S.loadedAt)/60000);
 const sameDayOpen=()=>nowMin()<hm(S.cutoff);
 const minDate=()=>sameDayOpen()?S.today:addDays(S.today,1);
 const slotOk=t=>S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin());
-const S={lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",address:"",notes:"",err:"",busy:false,done:null};
-const ERR={name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
+const S={lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
+const ERR={rider_note:"The note for the rider is too long (max 200 letters).",name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
   date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us.",quote:"Please wait for the delivery charge, then send again.",pin:"Please put the pin on your delivery address on the map."};
 const mOf=k=>S.menu.find(m=>m.id===k.split("|")[0]),qOf=id=>Object.entries(S.qty).filter(([k])=>k.split("|")[0]===id).reduce((a,[,q])=>a+q,0);
 const itemsSum=()=>Object.entries(S.qty).reduce((a,[k,q])=>a+q*(mOf(k)?mOf(k).price:0),0),total=()=>itemsSum()+(S.lm&&S.del&&S.quote?S.quote.fee:0),count=()=>Object.values(S.qty).reduce((a,b)=>a+b,0);
@@ -111,11 +111,11 @@ function form(){
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
-    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">We will reply on WhatsApp with the pick up place.</div>`}</div>
+    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">We will reply on WhatsApp with the pick up place.</div>`}</div>
   <h2>Your details</h2><div class="box">
     <div class="field"><label for="fName">Name</label><input id="fName" maxlength="60" autocomplete="name" autocapitalize="words" value="${esc(S.name)}"></div>
     <div class="field"><label for="fPhone">Phone (WhatsApp)</label><input id="fPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="012-345 6789" value="${esc(S.phone)}"></div>
-    <div class="field" style="margin:0"><label for="fNotes">Remarks (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. less spicy, extra sauce, call when arrive">${esc(S.notes)}</textarea></div></div>
+    <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Leave the box empty, extra sauce, less spicy">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
   ${S.lm?`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Place order</b>. You will see the total${S.del?" (including delivery)":""} and our DuitNow QR. Pay, then send us the receipt on WhatsApp.</div>`
    :`<div class="note" style="margin-top:14px"><b>How it works:</b> tap <b>Send via WhatsApp</b>. WhatsApp opens with your full order. Just press send. We will reply with the total to pay${S.del?" (including delivery)":""}.</div>`}
@@ -127,6 +127,7 @@ function lmBlock(){
     <button type="button" class="btn loc block" data-a="here">📍 Use my current location</button>
     <div id="mapSlot"></div><div class="hint">Drag the pin or tap the map to put it exactly on your house.</div></div>
    <div class="field"><label for="fAddr">Full address (for the rider)</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div>
+   <div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div>
    ${feeLine()}`;}
 function feeLine(){
   if(S.qErr)return`<div class="fee bad" id="feeLine">${esc(S.qErr)}</div>`;
@@ -181,7 +182,7 @@ function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Tota
   ...lines().map(l=>`- ${l.qty} x ${l.name}`),``,`Receipt attached. Thank you!`,``,`Track: ${trackUrl(d)}`].join("\n");}
 function waText(d){return[`Hi Aunty Tauhu! I would like to order:`,``,`Order no: ${d.no}`,`Name: ${S.name.trim()}`,`Phone: ${S.phone.trim()}`,`Date: ${fmtD(d.date)}`,`Time: ${d.time}`,
   d.delivery?`Delivery address: ${S.address.trim()}`:`Self pick up`,``,`Order:`,...lines().map(l=>`- ${l.qty} x ${l.name} (${RM(l.qty*l.m.price)})`),``,`Total: ${RM(d.total)}${d.delivery?" + delivery charge":""}`,
-  ...(S.notes.trim()?[``,`Remarks: ${S.notes.trim()}`]:[]),...(d.track?[``,`Track my order: ${trackUrl(d)}`]:[])].join("\n");}
+  ...(S.del&&S.rnote.trim()?[``,`Note for rider: ${S.rnote.trim()}`]:[]),...(S.notes.trim()?[``,`Note for kitchen: ${S.notes.trim()}`]:[]),...(d.track?[``,`Track my order: ${trackUrl(d)}`]:[])].join("\n");}
 
 function donePay(){const d=S.done,grand=d.total+(d.fee||0);
   return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"></header><div class="ok"><div class="tick">✓</div><h1>Order ${esc(d.no)} received</h1><p class="sub">Please pay <b>${RM(grand)}</b> to confirm your order.</p></div>
@@ -207,7 +208,7 @@ function done(){const d=S.done;if(d.feeSet||(S.lm&&!d.delivery))return donePay()
 
 function render(){app.innerHTML=S.done?done():form();if(!S.done&&S.lm&&S.del)mountMap();}
 function read(){const v=id=>{const e=document.getElementById(id);return e?e.value:undefined;};
-  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
+  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["rnote","fRider"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
 function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else delete S.qty[id];}
 
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;read();
@@ -220,14 +221,14 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   if(a==="del"){S.del=id==="1";render();askQuote();return;}
   if(a==="find"){findPlace();return;}
   if(a==="here"){hereNow();return;}
-  if(a==="again"){Object.assign(S,{qty:{},open:{},notes:"",time:"",done:null,err:"",quote:null,qKey:""});render();scrollTo(0,0);return;}
+  if(a==="again"){Object.assign(S,{qty:{},open:{},notes:"",rnote:"",time:"",done:null,err:"",quote:null,qKey:""});render();scrollTo(0,0);return;}
   if(a==="send"){
     const items=Object.entries(S.qty).map(([k,qty])=>{const[id,opt]=k.split("|");return{id,qty,opt:opt||""};});
     if(S.time&&!slotOk(S.time))S.time="";
     const bad=!items.length?"items":(!S.date||S.date<S.today)?"date":(S.date===S.today&&!sameDayOpen())?"same_day_closed":!S.time?"time":(S.del&&S.address.trim().length<10)?"address":(S.lm&&S.del&&!S.pin)?"pin":S.name.trim().length<2?"name":S.phone.replace(/\D/g,"").length<9?"phone":(S.lm&&S.del&&!S.quote)?"quote":"";
     if(bad){S.err=ERR[bad];render();$("#err").scrollIntoView({block:"center"});return;}
     S.busy=true;S.err="";render();
-    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",notes:S.notes.trim(),delivery:S.del,date:S.date,time:S.time,items,quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
+    const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",notes:S.notes.trim(),riderNote:S.del?S.rnote.trim():"",delivery:S.del,date:S.date,time:S.time,items,quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
     S.busy=false;
     if(error||!data){const k=error&&String(error.message||"").trim();if(k==="quote"){S.qKey="";askQuote();}S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
     S.done=data;render();scrollTo(0,0);

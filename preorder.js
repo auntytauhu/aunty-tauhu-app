@@ -95,7 +95,8 @@ function preCard(o){const own=API.isOwner(),need=preNeedsFee(o),paid=custPaid(o)
     <span class="badge ${paid?"b-green":need?"b-amber":"b-red"}">${paid?"Paid":need?"Set delivery":"Not paid"}</span></button>
    <div class="pitems">${o.items.map(i=>`<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</div>
    ${o.delivery?`<div class="paddr"><div class="grow"><small>Address</small>${esc(o.delivery.address)}</div><button class="btn sm ghost" data-a="preCopy" data-id="${o.id}">Copy</button></div>`:""}
-   ${o.notes?`<div class="muted" style="margin:6px 0">Remarks: ${esc(o.notes)}</div>`:""}
+   ${o.delivery&&o.delivery.note?`<div class="pnote"><b>🛵 Rider:</b> ${esc(o.delivery.note)}</div>`:""}
+   ${o.notes?`<div class="pnote"><b>🍳 Kitchen:</b> ${esc(o.notes)}</div>`:""}
    <div class="ptot"><div class="r"><span>Items</span><span>${RM(items)}</span></div>
     ${o.delivery&&hasPin(o)?`<div class="r"><span>Delivery <span class="muted">(auto${o.delivery.km?`, ${o.delivery.km} km`:""})</span></span><span>${RM(o.delivery.fee)}</span></div>`:o.delivery?`<div class="r"><span>Delivery</span>${!paid?`<span class="pfee"><span>RM</span><input id="pfee_${o.id}" inputmode="decimal" placeholder="e.g. 25" value="${need?"":s2d(o.delivery.fee)}"><button class="btn sm" data-a="preFee" data-id="${o.id}">Save</button></span>`:`<span>${need?`<span class="muted">not set</span>`:RM(o.delivery.fee)}</span>`}</div>`:""}
     <div class="r t"><span>Total to pay</span><span>${need?"–":RM(orderTotal(o))}</span></div></div>
