@@ -22,7 +22,7 @@ const outletBadge=o=>OUTLETS().length>1?`<span class="badge ${outletOf(o).id==="
 const itemNote=i=>i.note?`<div class="inote">↳ ${esc(i.note)}</div>`:"";
 function readyMsg(o){const x=outletOf(o);return[`Hi ${o.customer}! Your Aunty Tauhu order ${o.no} is ready for pick up 🎉`,``,`Pick up at: ${x.name}`,`Location: ${outletMaps(x)}`,``,
   ...o.items.map(i=>`${i.qty} x ${i.name}`),``,`Please show this message when you collect. Thank you!`].join("\n");}
-function grabMsg(o){return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is on the way with a Grab rider 🛵`,``,`Track your rider here: ${o.grab.link}`,``,`Thank you!`].join("\n");}
+function grabMsg(o){return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is on the way with a Grab rider 🛵`,``,...paidLines(o),``,`Track your rider here: ${o.grab.link}`,``,`Thank you!`].join("\n");}
 /* buttons after the order is made: ready for pick up / Grab link when Lalamove has no rider */
 function dispatchBlock(o){if(o.status==="cancelled"||o.channel!=="direct")return"";
   if(!o.delivery)return`<div class="lmbox"><button class="btn wa block" data-a="preReady" data-id="${o.id}" ${o.phone?"":"disabled"}>WhatsApp: order ready for pick up</button>
@@ -41,7 +41,9 @@ async function lmCall(body){
   if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m;}catch(_){}throw new Error(m);}
   if(data&&data.error)throw new Error(data.error);return data;}
 function lmKeep(d){if(!d)return;DB.dlv=(DB.dlv||[]).filter(x=>x.order_id!==d.order_id);DB.dlv.push(d);Sync.cache();}
-function trackMsg(o){const d=dlvOf(o);return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is ${d&&d.status==="PICKED_UP"?"on the way":"booked with Lalamove"}!`,``,
+/* what the customer paid (food − points reward + the delivery charge THEY paid) — never the Lalamove price */
+function paidLines(o){return[`Order total: ${RM(orderTotal(o))}${custPaid(o)?" (paid, thank you!)":""}`,`  Food ${RM(itemsTotal(o))}${redeemOff(o)?` − points ${RM(redeemOff(o))}`:""}${o.delivery?` + delivery ${RM(o.delivery.fee)}`:""}`];}
+function trackMsg(o){const d=dlvOf(o);return[`Hi ${o.customer}, your Aunty Tauhu order ${o.no} is ${d&&d.status==="PICKED_UP"?"on the way":"booked with Lalamove"}!`,``,...paidLines(o),``,
   ...(d&&d.driver&&d.driver.name?[`Rider: ${d.driver.name}${d.driver.plate?` (${d.driver.plate})`:""}`]:[]),...(d&&d.share_link?[`Lalamove live map: ${d.share_link}`]:[]),`Follow your order here: ${TRACK_URL(o)}`,``,`Thank you!`].join("\n");}
 function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
   const d=dlvOf(o),live=d&&d.lm_order_id&&!LM_DEAD.includes(d.status),paid=custPaid(o),t=today(),busy=ui.lmBusy===o.id;

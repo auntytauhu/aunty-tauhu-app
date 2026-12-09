@@ -67,10 +67,11 @@ function view(o){
    ${lm?`<h2>Your rider</h2><div class="box">${lm.driver&&lm.driver.name?`<div class="rider"><div class="ic">🛵</div><div><b>${esc(lm.driver.name)}</b><div class="muted">${esc(lm.driver.plate||"")}</div></div></div>`:`<div class="muted">Lalamove is finding a rider. This page updates by itself.</div>`}
      ${lm.link?`<a class="btn live" href="${esc(lm.link)}" target="_blank" rel="noopener">Follow the rider live on the map</a>`:""}</div>`:""}
    <h2>Your order</h2><div class="box">${o.items.map(i=>`<div class="r"><span>${i.qty} × ${esc(i.name)}</span><span>${RM(i.qty*i.price)}</span></div>`).join("")}
+    ${o.discount?`<div class="r"><span>Points reward</span><span>−${RM(o.discount)}</span></div>`:""}
     ${o.delivery?`<div class="r"><span>Delivery</span><span>${o.feeTbc?"to be confirmed":RM(o.fee)}</span></div>`:""}
-    <div class="r"><b>Total</b><b>${RM(items+(o.feeTbc?0:o.fee))}${o.feeTbc?" + delivery":""}</b></div>
+    <div class="r"><b>${o.paid?"Total paid":"Total"}</b><b>${RM(items-(o.discount||0)+(o.feeTbc?0:o.fee))}${o.feeTbc?" + delivery":""}</b></div>
     ${o.delivery?`<div class="r"><span>Deliver to</span><span style="text-align:right">${esc(o.address||"")}</span></div>`:""}</div>
-   ${o.paid?"":`<a class="btn sec" href="pay.html?o=${encodeURIComponent(o.no)}${o.feeTbc?"":`&a=${((items+o.fee)/100).toFixed(2)}`}">How to pay (DuitNow QR)</a>`}
+   ${o.paid?"":`<a class="btn sec" href="pay.html?o=${encodeURIComponent(o.no)}${o.feeTbc?"":`&a=${((items-(o.discount||0)+o.fee)/100).toFixed(2)}`}">How to pay (DuitNow QR)</a>`}
    <p class="muted" style="text-align:center;margin-top:16px">Questions? WhatsApp Aunty Tauhu 019-311 1128</p>`;}
 
 async function load(first){
