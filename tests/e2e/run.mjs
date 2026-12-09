@@ -45,9 +45,10 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
 {
   const { page, errors } = await newPage(formInit('lalamove', `return b.address.includes('Penang')?{error:'Sorry, this address is too far for delivery (about 300 km).'}:{quote_id:'q1',fee:2400,km:12.3};`));
   await page.goto('https://app.test/order.html');
-  await page.locator('[data-a="open"][data-id="m1"]').click();
+  await page.locator('[data-a="pick"][data-id="m1"]').click();
   await page.locator('[data-a="inc"][data-id="m1|Ayam"]').click();
   await page.locator('[data-a="inc"][data-id="m1|Ayam"]').click();
+  await page.locator('.sheet [data-a="close"]').click();
   await page.locator('[data-a="del"][data-id="1"]').click();
   assert.equal(await page.locator('#mapBox').count(), 1);
   assert.match(await page.locator('#feeLine').innerText(), /put the pin/);
@@ -63,7 +64,9 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
   assert.match(await page.locator('.bar small').innerText(), /delivery RM24\.00/);
   ok('pin + time + address → delivery charge RM24 shown, total includes it');
   // qty change keeps the map + quote
+  await page.locator('[data-a="pick"][data-id="m1"]').click();
   await page.locator('[data-a="inc"][data-id="m1|Ayam"]').click();
+  await page.locator('.sheet [data-a="close"]').click();
   assert.equal(await page.locator('#tot').innerText(), 'RM60.00');
   assert.equal(await page.locator('#mapBox').count(), 1);
   const q1 = await page.evaluate(() => window.__quotes);
@@ -75,6 +78,9 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
   await page.locator('#fName').fill('Siti Aminah');
   await page.locator('#fPhone').fill('012-345 6789');
   await page.waitForFunction(() => /RM24\.00/.test(document.querySelector('#feeLine')?.innerText || ''));
+  await page.locator('[data-a="review"]').click();
+  assert.match(await page.locator('#app').innerText(), /Review your order[\s\S]*Siti Aminah[\s\S]*RM60\.00/);
+  ok('review page shows the order before paying');
   await page.locator('[data-a="send"]').click();
   await page.waitForSelector('text=Order AT-0200 received');
   const sent = await page.evaluate(() => window.__sent);
@@ -95,8 +101,9 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
 {
   const { page } = await newPage(formInit('lalamove', `return b.address.includes('Penang')?{error:'Sorry, this address is too far for delivery (about 300 km).'}:{quote_id:'q1',fee:2400,km:12.3};`));
   await page.goto('https://app.test/order.html');
-  await page.locator('[data-a="open"][data-id="m1"]').click();
+  await page.locator('[data-a="pick"][data-id="m1"]').click();
   await page.locator('[data-a="inc"][data-id="m1|Ayam"]').click();
+  await page.locator('.sheet [data-a="close"]').click();
   await page.locator('[data-a="del"][data-id="1"]').click();
   await page.locator('[data-a="here"]').click();
   await page.locator('[data-a="time"][data-id="11:00 AM"]').click();
@@ -104,12 +111,13 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
   await page.waitForSelector('.fee.bad');
   assert.match(await page.locator('#feeLine').innerText(), /too far/);
   await page.locator('#fName').fill('Ali'); await page.locator('#fPhone').fill('0123456789');
-  await page.locator('[data-a="send"]').click();
+  await page.locator('[data-a="review"]').click();
   assert.match(await page.locator('#err').innerText(), /wait for the delivery charge/);
   assert.equal(await page.evaluate(() => window.__sent), undefined);
   ok('too far → clear message, order cannot be sent without a charge');
   // pickup in Lalamove mode → pay screen too
   await page.locator('[data-a="del"][data-id="0"]').click();
+  await page.locator('[data-a="review"]').click();
   await page.locator('[data-a="send"]').click();
   await page.waitForSelector('text=Order AT-0200 received');
   assert.match(await page.locator('#app').innerText(), /Please pay RM24\.00/);
@@ -119,15 +127,18 @@ const formInit = (mode, quote) => `window.__rpc={order_form_info:()=>({menu:${JS
 {
   const { page, errors } = await newPage(formInit('manual', 'return {error:"x"};'));
   await page.goto('https://app.test/order.html');
-  await page.locator('[data-a="open"][data-id="m1"]').click();
+  await page.locator('[data-a="pick"][data-id="m1"]').click();
   await page.locator('[data-a="inc"][data-id="m1|Daging"]').click();
+  await page.locator('.sheet [data-a="close"]').click();
   await page.locator('[data-a="del"][data-id="1"]').click();
   assert.equal(await page.locator('#mapBox').count(), 0);
   assert.match(await page.locator('#app').innerText(), /We will reply on WhatsApp with the charge/);
-  assert.equal(await page.locator('[data-a="send"]').innerText(), 'Send via WhatsApp');
+  assert.equal(await page.locator('[data-a="review"]').innerText(), 'Review order');
   await page.locator('[data-a="time"][data-id="2:00 PM"]').click();
   await page.locator('#fAddr').fill('50 Jalan PJS 2D/7 Taman Medan');
   await page.locator('#fName').fill('Ali'); await page.locator('#fPhone').fill('0123456789');
+  await page.locator('[data-a="review"]').click();
+  assert.equal(await page.locator('[data-a="send"]').innerText(), 'Confirm & send');
   await page.locator('[data-a="send"]').click();
   await page.waitForSelector('text=Almost done!');
   assert.equal(await page.evaluate(() => window.__quotes), undefined);

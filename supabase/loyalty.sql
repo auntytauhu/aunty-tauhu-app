@@ -1,0 +1,7 @@
+-- Loyalty points (migration "loyalty_points", applied).
+-- kv 'loyalty' = {on, start:'YYYY-MM-DD', need:1000, value:1000 (sen = RM10 off), perRM:1}
+-- norm_phone(t): "+60 12-345 6789" -> "0123456789"
+-- loyalty_balance(phone): floor(food RM on PAID direct orders since start * perRM) - points of rewards used
+--   (a reward reserves its points as soon as the order is placed; cancelling the order gives them back). Not callable by clients.
+-- loyalty_points(phone): public, returns {on, need, value, points} (points only, no names).
+-- order_form_info() returns 'loyalty'; submit_order(p) takes p.redeem=true -> data.redeem={points,value}, returns 'discount'.

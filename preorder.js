@@ -79,12 +79,13 @@ function dlvSettingsCard(){const d=Object.assign({...DELIVERY_DEFAULTS},DB.deliv
   return`<div class="card"><b>Delivery charge & Lalamove</b>
    <div class="seg" style="margin:10px 0">${[["manual","Staff type the charge"],["lalamove","Lalamove (automatic)"]].map(([k,l])=>`<button class="${d.mode===k?"on":""}" data-a="preDlvMode" data-id="${k}">${l}</button>`).join("")}</div>
    <p class="muted" style="margin-top:0">${d.mode==="lalamove"?"Customers pin their address and see the delivery charge straight away. Staff book the rider with one tap on the delivery day.":"Staff type the delivery charge for each order (the old way)."}</p>
-   <div class="grid3"><div class="field"><label>Add on top (RM)</label><input id="dlB" inputmode="decimal" value="${s2d(d.buffer)}"></div>
+   <div class="grid3"><div class="field"><label>Extra customer pays (RM)</label><input id="dlB" inputmode="decimal" value="${s2d(d.buffer)}"></div>
     <div class="field"><label>Minimum (RM)</label><input id="dlM" inputmode="decimal" value="${s2d(d.minFee)}"></div>
     <div class="field"><label>Round up to (RM)</label><input id="dlR" inputmode="decimal" value="${s2d(d.roundTo)}"></div></div>
-   <div class="hint" style="margin:-4px 0 10px">Customer pays Lalamove price + this, rounded up. E.g. Lalamove RM18.40 → customer RM${s2d(Math.max(d.minFee,Math.ceil((1840+d.buffer)/Math.max(1,d.roundTo))*Math.max(1,d.roundTo)))}.</div>
-   <div class="grid2"><div class="field"><label>Book without asking if Lalamove is up to (RM) more</label><input id="dlA" inputmode="decimal" value="${s2d(d.absorb)}"></div>
+   <div class="hint" style="margin:-4px 0 10px"><b>The customer pays this extra, not you.</b> Delivery charge = Lalamove price + extra, rounded up. E.g. Lalamove RM18.40 → customer pays RM${s2d(Math.max(d.minFee,Math.ceil((1840+d.buffer)/Math.max(1,d.roundTo))*Math.max(1,d.roundTo)))}, you pay Lalamove RM18.40 and keep the rest as a safety margin (prices can go up by the delivery day).</div>
+   <div class="grid2"><div class="field"><label>On the day, book without asking if Lalamove costs up to (RM) more than the customer paid</label><input id="dlA" inputmode="decimal" value="${s2d(d.absorb)}"></div>
     <div class="field"><label>Rider picks up (minutes before the time)</label><input id="dlL" inputmode="numeric" value="${d.lead}"></div></div>
+   <div class="hint" style="margin:-4px 0 10px">Only matters if Lalamove's price rises after the customer paid: up to this amount you cover the difference and the rider is booked straight away; above it, staff are asked first.</div>
    <h3 style="margin:14px 0 6px">Outlets</h3>
    ${OUTLETS().map(x=>{const f=b=>x.id==="hq"?b:b+"_"+x.id;return`<div class="card" style="background:var(--b50)"><b>${esc(x.name)}</b>
      <div class="field" style="margin-top:8px"><label>Name shown to customers</label><input id="${f("dlON")}" value="${esc(x.name)}"></div>
@@ -103,7 +104,7 @@ const preCount=()=>preTodo().length;
 const PAY_URL=o=>location.origin+location.pathname.replace(/[^/]*$/,"")+`pay.html?o=${encodeURIComponent(o.no)}&a=${(orderTotal(o)/100).toFixed(2)}`;
 function preMsg(o){const B=DB.business;
   return[`Hi ${o.customer}, thank you for ordering with Aunty Tauhu!`,``,`Order ${o.no}`,`${dayName(o.date)}, ${fmtD(o.date)}${o.time?", "+o.time:""}`,o.delivery?`Delivery to: ${o.delivery.address}`:`Self pick up`,``,
-    ...o.items.map(i=>`${i.qty} x ${i.name}: ${RM(i.qty*i.price)}`),...(o.delivery?[`Delivery: ${RM(o.delivery.fee)}`]:[]),``,`*Total to pay: ${RM(orderTotal(o))}*`,``,`*How to pay*`,
+    ...o.items.map(i=>`${i.qty} x ${i.name}: ${RM(i.qty*i.price)}`),...(redeemOff(o)?[`Points reward (${o.redeem.points} pts): -${RM(redeemOff(o))}`]:[]),...(o.delivery?[`Delivery: ${RM(o.delivery.fee)}`]:[]),``,`*Total to pay: ${RM(orderTotal(o))}*`,``,`*How to pay*`,
     `DuitNow QR: ${PAY_URL(o)}`,...(B.bank?[`Bank transfer: ${B.bank}`]:[]),``,`Please send the payment receipt here. Thank you!`,...(o.track?[``,`Track your order: ${TRACK_URL(o)}`]:[])].join("\n");}
 /* share the total + the DuitNow QR picture (phone share sheet → WhatsApp → customer's chat) */
 let QR_FILE=null;
@@ -124,6 +125,7 @@ function preCard(o){const own=API.isOwner(),need=preNeedsFee(o),paid=custPaid(o)
    ${o.notes?`<div class="pnote"><b>🍳 Kitchen:</b> ${esc(o.notes)}</div>`:""}
    <div class="ptot"><div class="r"><span>Items</span><span>${RM(items)}</span></div>
     ${o.delivery&&hasPin(o)?`<div class="r"><span>Delivery <span class="muted">(auto${o.delivery.km?`, ${o.delivery.km} km`:""})</span></span><span>${RM(o.delivery.fee)}</span></div>`:o.delivery?`<div class="r"><span>Delivery</span>${!paid?`<span class="pfee"><span>RM</span><input id="pfee_${o.id}" inputmode="decimal" placeholder="e.g. 25" value="${need?"":s2d(o.delivery.fee)}"><button class="btn sm" data-a="preFee" data-id="${o.id}">Save</button></span>`:`<span>${need?`<span class="muted">not set</span>`:RM(o.delivery.fee)}</span>`}</div>`:""}
+    ${redeemOff(o)?`<div class="r" style="color:var(--green)"><span>🎁 Points reward</span><span>−${RM(redeemOff(o))}</span></div>`:""}
     <div class="r t"><span>Total to pay</span><span>${need?"–":RM(orderTotal(o))}</span></div></div>
    ${paid?"":hasPin(o)||(LM_ON()&&!o.delivery&&o.track)?`<div class="muted" style="margin:0 0 6px">Customer already saw the total and our QR. Check the receipt in WhatsApp, then tap Paid.</div><button class="btn sm ghost block" data-a="preSend" data-id="${o.id}" ${!o.phone?"disabled":""}>Send total again on WhatsApp</button>`:`<button class="btn wa block" data-a="preSend" data-id="${o.id}" ${need||!o.phone?"disabled":""}>${need?"Set the delivery charge first":"Send total on WhatsApp"}</button>
     ${need?"":`<button class="btn sm ghost block" style="margin-top:6px" data-a="preQr" data-id="${o.id}">Send with QR picture</button>`}
@@ -173,6 +175,11 @@ function preClick(a,id,el){const o=id&&DB.orders.find(x=>x.id===String(id).split
       o.grab=v?{link:v.replace(/^http:/i,"https:"),by:API.me.name,at:Date.now()}:null;if(!v)delete o.grab;API.log(v?"Grab link saved":"Grab link removed",o.no);save();toast(v?"Grab link saved":"Grab link removed");return;}
     case"preGrabSend":{if(!o.grab)return false;o.grab.sentAt=Date.now();o.grab.sentBy=API.me.name;API.log("Grab link sent",`${o.no} ${o.customer}`);save();
       window.open(`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(grabMsg(o))}`,"_blank");return;}
+    case"preLoyOn":DB.loyalty={...LOYALTY_DEFAULTS,...DB.loyalty,on:!(DB.loyalty&&DB.loyalty.on)};API.log("Loyalty points "+(DB.loyalty.on?"on":"off"),"");save();toast(DB.loyalty.on?"Loyalty points are on":"Loyalty points are off");return;
+    case"preLoySave":{const n=Math.round(+val("lyN")),v=Math.round(parseFloat(val("lyV"))*100),st=val("lyS");
+      if(!(n>=10&&n<=100000)||!(v>=100&&v<=100000)||!/^\d{4}-\d{2}-\d{2}$/.test(st)){toast("Check the numbers: points 10–100000, reward at least RM1, and a start date.",true);return false;}
+      DB.loyalty={...LOYALTY_DEFAULTS,...DB.loyalty,need:n,value:v,start:st};API.log("Loyalty settings saved",`${n} points = ${RM(v)} off, from ${st}`);save();toast("Loyalty settings saved");return;}
+    case"preLoyQ":ui.lpq=val("lyQ").trim();return;
     case"prePushOn":Push.on();return false;
     case"prePushOff":Push.off();return false;
     case"prePushTest":Push.test();return false;
@@ -186,3 +193,20 @@ function preClick(a,id,el){const o=id&&DB.orders.find(x=>x.id===String(id).split
     case"prePaid":{const yes=id.endsWith(":yes");const r=API.setPay(o.id,yes?"paid":"pending");if(!r.ok){toast(r.error,true);return false;}if(yes)o.paidBy=API.me.name;else delete o.paidBy;save();toast(yes?`${o.no} marked as paid`:`${o.no} marked as not paid`);return;}
   }
   return undefined;}
+
+/* ===== LOYALTY POINTS (same rule as loyalty_balance() on the server) =====
+   1 point per RM1 of food on PAID direct orders from the start date; a reward reserves its points until the order is cancelled. */
+const normPhone=t=>{let d=String(t||"").replace(/\D/g,"");if(d.startsWith("60"))d="0"+d.slice(2);else if(d&&!d.startsWith("0"))d="0"+d;return d;};
+const orderPoints=o=>Math.floor(Math.max(0,itemsTotal(o)-redeemOff(o))/100*((DB.loyalty&&DB.loyalty.perRM)||1));
+function loyaltyPoints(phone){const L=DB.loyalty||{},p=normPhone(phone);if(p.length<9)return 0;let earn=0,used=0;
+  DB.orders.forEach(o=>{if(o.channel!=="direct"||o.status==="cancelled"||normPhone(o.phone)!==p)return;
+    if(custPaid(o)&&o.date>=(L.start||"2000-01-01"))earn+=orderPoints(o);if(o.redeem&&o.redeem.points)used+=o.redeem.points;});return earn-used;}
+function loyaltyCard(){if(!API.isOwner())return"";const L=Object.assign({...LOYALTY_DEFAULTS},DB.loyalty||{});const q=ui.lpq||"";
+  return`<div class="card"><div class="row between"><h3 style="margin:0">⭐ Loyalty points</h3><div class="switch" style="gap:6px"><span class="muted">${L.on?"On":"Off"}</span><button class="${L.on?"on":""}" data-a="preLoyOn"></button></div></div>
+   <div class="muted" style="margin:4px 0 10px">Customers log in on the order form with their phone number. RM1 of food = ${L.perRM} point (delivery not counted), only when the order is <b>Paid</b>.</div>
+   <div class="grid3"><div class="field"><label>Points needed</label><input id="lyN" inputmode="numeric" value="${L.need}"></div>
+    <div class="field"><label>Reward (RM off)</label><input id="lyV" inputmode="decimal" value="${s2d(L.value)}"></div>
+    <div class="field"><label>Count from</label><input id="lyS" type="date" value="${esc(L.start)}"></div></div>
+   <button class="btn sm block" data-a="preLoySave">Save loyalty settings</button>
+   <div class="field" style="margin:12px 0 0"><label>Check a customer's points</label><div class="row" style="gap:6px"><input id="lyQ" type="tel" placeholder="Phone number" value="${esc(q)}" style="flex:1"><button class="btn sm sec" data-a="preLoyQ">Check</button></div>
+   ${q?`<div class="note" style="margin-top:8px">${esc(q)}: <b>${loyaltyPoints(q).toLocaleString()} points</b> · ${DB.orders.filter(o=>o.channel==="direct"&&normPhone(o.phone)===normPhone(q)&&o.status!=="cancelled").length} orders</div>`:""}</div></div>`;}
