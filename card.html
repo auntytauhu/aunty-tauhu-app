@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aunty Tauhu Loyalty Card</title>
+<meta name="description" content="Collect points with every Aunty Tauhu order. 1,000 points = RM10 off. No app to install.">
+<meta property="og:title" content="Aunty Tauhu Loyalty Card">
+<meta property="og:description" content="Every RM1 = 1 point. Open your card with your name and phone number.">
+<meta property="og:image" content="https://auntytauhu.github.io/aunty-tauhu-app/icons/icon-512.png">
+<meta name="theme-color" content="#e9dcc4">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--ink:#2e1f17;--navy:#15213a;--brown:#5c4130;--cream:#fbf6ec;--sand:#c9a86a;--leaf:#e7d3a6;--bg:#e9dcc4;--red:#a3402e;--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 80% at 50% 0%,#f3e9d6 0%,var(--bg) 60%,#dcc9a8 100%);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:460px;margin:0 auto;padding:20px 16px calc(28px + var(--sb))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 2px 14px}
+.top img{height:54px;width:auto}
+.pill{border:2px solid var(--ink);background:transparent;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;color:var(--ink);text-decoration:none;font-size:15px}
+.pill.fill{background:var(--leaf)}
+.card{background:var(--cream);border:2.5px solid var(--ink);border-radius:28px;padding:24px 22px;box-shadow:6px 7px 0 var(--ink);position:relative}
+h1{font-size:30px;line-height:1.1;margin:10px 0 6px;letter-spacing:-.5px;font-weight:900}
+.lead{color:#5d5048;font-size:17px;margin:0 0 18px}
+label{display:block;font-weight:800;margin:14px 0 6px}
+input{width:100%;border:2px solid #cdbfae;border-radius:16px;padding:14px;font:inherit;font-size:17px;background:#fff;color:var(--ink)}
+input:focus{outline:none;border-color:var(--ink)}
+.ph{display:flex;gap:10px}.ph .cc{flex:none;width:96px;display:flex;align-items:center;justify-content:center;gap:6px;border:2px solid #cdbfae;border-radius:16px;background:#fff;font-size:17px}
+.hint{color:#7a6c62;font-size:15px;margin:10px 0 0}
+.btn{display:block;width:100%;border:0;border-radius:999px;background:var(--ink);color:#fff;font:inherit;font-weight:900;font-size:19px;padding:17px;margin-top:20px;text-align:center;text-decoration:none}
+.btn:disabled{opacity:.6}.btn.ghost{background:transparent;color:var(--ink);border:2px solid #cdbfae;font-size:17px;padding:14px;margin-top:12px}
+.err{background:#f8e4dc;color:var(--red);border-radius:14px;padding:11px 13px;font-weight:700;margin-top:14px}
+.who{color:#7a6c62;font-size:15px;letter-spacing:.2px}
+.name{font-size:34px;font-weight:900;margin:2px 0 16px;letter-spacing:-.5px}
+.stamps{background:linear-gradient(160deg,#4a3326,#2e1f17);border-radius:22px;padding:20px 14px 16px;color:#f3e7d3}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;justify-items:center}
+.st{width:100%;max-width:58px;aspect-ratio:1/1;border-radius:50%;border:2px dashed rgba(243,231,211,.45);display:flex;align-items:center;justify-content:center;font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:19px;color:rgba(243,231,211,.75)}
+.st.on{border:3px solid var(--ink);background:var(--leaf);box-shadow:0 0 0 2px var(--leaf)}
+.st.on svg{width:68%;height:68%}
+.st.last{border-style:solid}
+.count{text-align:center;font-weight:800;font-size:18px;margin-top:14px}
+.sub{text-align:center;color:#cdbb9f;font-size:14px;margin-top:2px}
+.reward{margin-top:16px;border:2.5px dashed var(--sand);background:#fff8e8;border-radius:18px;padding:14px;text-align:center}
+.reward b{font-size:19px}
+.big{font-size:44px;font-weight:900;line-height:1;margin-top:16px;text-align:center}.big small{font-size:16px;font-weight:700;color:#7a6c62}
+.hist{margin-top:18px}.hist h3{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--brown);margin:0 0 6px}
+.hist .r{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eadfcd;font-size:15px}.hist .r:last-child{border:0}
+.plus{color:#2e7d4f;font-weight:800}.minus{color:var(--red);font-weight:800}
+.how{margin-top:18px;background:#f4ead8;border-radius:16px;padding:12px 14px;font-size:14.5px;color:#5d5048}
+.loading{text-align:center;padding:60px 0;color:#7a6c62}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="loading">Loading…</div></div>
+<script>
+"use strict";
+const CFG=window.AUNTY_TAUHU_CONFIG||{};
+const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:false,autoRefreshToken:false}});
+const app=document.getElementById("app");
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RM=sen=>"RM"+(sen/100).toFixed(2);
+const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+const store={get(k){try{return localStorage.getItem(k)}catch(_){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(_){}},del(k){try{localStorage.removeItem(k)}catch(_){}}};
+/* our own little tauhu stamp (a golden tofu puff cube) */
+const TAUHU=`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 17l12-7 12 7v14l-12 7-12-7z" fill="#e0a44a" stroke="#2e1f17" stroke-width="2.6" stroke-linejoin="round"/><path d="M12 17l12 7 12-7M24 24v14" fill="none" stroke="#2e1f17" stroke-width="2.4" stroke-linejoin="round"/><g fill="#9c5a16"><circle cx="17" cy="26" r="1.3"/><circle cx="19" cy="31" r="1.1"/><circle cx="29" cy="27" r="1.3"/><circle cx="31" cy="32" r="1.1"/><circle cx="23" cy="14.5" r="1.1"/><circle cx="27.5" cy="17" r="1.1"/></g></svg>`;
+const S={card:null,err:"",busy:false,name:store.get("at_name")||"",phone:store.get("at_phone")||""};
+const ERR={phone:"Please enter your phone number, e.g. 12-345 6789.",name:"Please enter your name.",name_mismatch:"That name doesn't match this phone number. Use the same name you gave when you ordered."};
+const local=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("60"))d=d.slice(2);if(d.startsWith("0"))d=d.slice(1);return d;};
+
+function signIn(){return`<div class="top"><img src="icons/icon-192.png" alt="Aunty Tauhu"></div>
+  <div class="card"><h1>Loyalty Card for Aunty Tauhu lovers</h1>
+   <p class="lead">Every RM1 = 1 point. 1,000 points = RM10 off. No app to install.</p>
+   <label for="nm">Name</label><input id="nm" autocomplete="given-name" autocapitalize="words" value="${esc(S.name)}">
+   <label for="ph">Phone number</label>
+   <div class="ph"><div class="cc">🇲🇾 +60</div><input id="ph" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="12-345 6789" value="${esc(S.phone?local(S.phone):"")}"></div>
+   <p class="hint">Ordered before? Use the same name and number you ordered with to open your card.</p>
+   ${S.err?`<div class="err">${esc(S.err)}</div>`:""}
+   <button class="btn" data-a="open" ${S.busy?"disabled":""}>${S.busy?"Opening…":"Open my card"}</button></div>`;}
+
+function cardView(){const c=S.card,step=Math.max(1,Math.round(c.need/10)),p=Math.max(0,c.points),filled=Math.min(10,Math.floor(p/step)),ready=p>=c.need,left=Math.max(0,c.need-p);
+  return`<div class="top"><img src="icons/icon-192.png" alt="Aunty Tauhu"><div style="display:flex;gap:8px"><a class="pill fill" href="order.html">Order now</a><button class="pill" data-a="out">Sign out</button></div></div>
+  <div class="card"><div class="who">${esc(c.phone)} · code ${esc(c.code)}</div><div class="name">${esc(c.name)}</div>
+   <div class="stamps"><div class="grid">${Array.from({length:10},(_,i)=>i<filled?`<div class="st on">${TAUHU}</div>`:`<div class="st ${i===9?"last":""}">${String(i+1).padStart(2,"0")}</div>`).join("")}</div>
+    <div class="count">${filled} / 10 stamps</div><div class="sub">1 stamp = ${step.toLocaleString()} points (RM${(step/(c.perRM||1)).toFixed(0)} spent)</div></div>
+   <div class="big">${p.toLocaleString()} <small>points</small></div>
+   ${ready?`<div class="reward">🎁 <b>${RM(c.value)} off is ready!</b><br><span style="font-size:14.5px">Tick "Use ${c.need.toLocaleString()} points" on the review page of your next order.</span></div>`
+     :`<p style="text-align:center;margin:6px 0 0;color:#5d5048">${left.toLocaleString()} more points to get <b>${RM(c.value)} off</b></p>`}
+   <a class="btn" href="order.html">Order now</a>
+   ${c.history&&c.history.length?`<div class="hist"><h3>Recent</h3>${c.history.map(h=>`<div class="r"><span>${fmtD(h.date)} · ${esc(h.no)}</span><span>${h.used?`<span class="minus">−${h.used}</span> `:""}${h.points?`<span class="plus">+${h.points}</span>`:""}</span></div>`).join("")}</div>`:""}
+   <div class="how"><b>How it works</b><br>Order on our order form or at the shop with this phone number. Points are added when your order is paid. Show this card at the shop to check your points.</div></div>`;}
+
+function render(){app.innerHTML=S.card?cardView():signIn();}
+async function open(name,phone,silent){
+  S.busy=true;S.err="";if(!silent)render();
+  const{data,error}=await sb.rpc("loyalty_card",{p_name:name,p_phone:phone});S.busy=false;
+  if(error||!data){const k=error&&String(error.message||"").trim();S.err=ERR[k]||"Couldn't open your card right now. Please try again.";S.card=null;if(silent&&!ERR[k]){S.err="";}render();return;}
+  if(data.on===false){S.card=null;S.err="The loyalty card is not open yet. Please check again soon!";render();return;}
+  S.card=data;S.name=name;S.phone=phone;store.set("at_name",name);store.set("at_phone",phone);render();scrollTo(0,0);}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a;
+  if(a==="open"){const nm=document.getElementById("nm").value.trim(),d=local(document.getElementById("ph").value);
+    if(nm.length<2){S.err=ERR.name;S.name=nm;render();return;}
+    if(d.length<8||d.length>11){S.err=ERR.phone;S.name=nm;render();return;}
+    S.name=nm;S.phone="0"+d;open(nm,"0"+d);}
+  if(a==="out"){store.del("at_name");store.del("at_phone");S.card=null;S.name="";S.phone="";render();}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&!S.card&&(e.target.id==="ph"||e.target.id==="nm")){e.preventDefault();document.querySelector('[data-a="open"]').click();}});
+if(S.name&&S.phone)open(S.name,S.phone,true);else render();
+</script>
+</body>
+</html>

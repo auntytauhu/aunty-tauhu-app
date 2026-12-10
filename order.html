@@ -134,7 +134,7 @@ async function load(){
   const{data,error}=await sb.rpc("order_form_info");
   if(error||!data){app.innerHTML=`<div class="err">Couldn't load the menu. Please check your connection and refresh.</div>`;return;}
   Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],outlets:(data.outlets&&data.outlets.length?data.outlets:[{id:"hq",name:"HQ Saujana Puchong",from:""}]),shop:data.shop||{},loy:data.loyalty||null,today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);
-  try{const ph=localStorage.getItem("at_phone");if(ph){S.phone=ph;checkPts(ph);}}catch(_){}
+  try{const ph=localStorage.getItem("at_phone"),nm=localStorage.getItem("at_name");if(nm&&!S.name)S.name=nm;if(ph){S.phone=ph;checkPts(ph);}}catch(_){}
   render();}
 /* loyalty: phone number = account (no password). Shows points only. */
 async function checkPts(ph){ph=String(ph||"").trim();if(normP(ph).length<9){S.pts=null;S.ptsErr="Enter your phone number, e.g. 012-345 6789";render();return;}
@@ -147,10 +147,10 @@ function ptsBox(){const L=S.loy;if(!L||!L.on)return"";
   if(S.pts!=null){const need=L.need,p=S.pts,pc=Math.min(100,Math.round(p/need*100));
     return`<div class="pts"><div style="flex:1"><small>Aunty Tauhu points · ${esc(S.ptsShow||S.phone)}</small><b>${p.toLocaleString()} pts</b>
       <div class="bar2"><i style="width:${pc}%"></i></div><small style="margin-top:4px">${p>=need?`🎁 You can use ${need} points for ${RM(L.value)} off at checkout!`:`${(need-p).toLocaleString()} more points for ${RM(L.value)} off`}</small></div>
-      <button type="button" class="btn sec" style="padding:8px 10px;font-size:13px" data-a="ptsChange">Change</button></div>`;}
+      <div style="display:flex;flex-direction:column;gap:6px"><a class="btn sec" style="padding:8px 10px;font-size:13px;text-decoration:none;text-align:center" href="card.html">My card</a><button type="button" class="btn sec" style="padding:8px 10px;font-size:13px" data-a="ptsChange">Change</button></div></div>`;}
   return`<div class="box" style="margin-top:12px"><b>⭐ Collect points</b><div class="muted" style="font-size:14px;margin:2px 0 8px">Every RM1 = 1 point. ${L.need.toLocaleString()} points = ${RM(L.value)} off. Just use your phone number.</div>
     <div class="prow"><input id="fPts" type="tel" placeholder="Your phone number" value="${esc(S.phone)}" autocomplete="tel"><button type="button" data-a="pts" ${S.ptsBusy?"disabled":""}>${S.ptsBusy?"…":"Check"}</button></div>
-    ${S.ptsErr?`<div class="hint" style="color:var(--red)">${esc(S.ptsErr)}</div>`:""}</div>`;}
+    ${S.ptsErr?`<div class="hint" style="color:var(--red)">${esc(S.ptsErr)}</div>`:""}<div class="hint"><a href="card.html" style="color:var(--brown);font-weight:700">Open my loyalty card →</a></div></div>`;}
 
 function form(){
   const cats=[...new Set(S.menu.map(m=>m.cat))];

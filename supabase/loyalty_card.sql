@@ -1,0 +1,3 @@
+-- loyalty_card(name, phone) (migration "loyalty_card", applied): opens a customer's card on card.html.
+-- If the phone has earlier direct orders, the first name must match one of them (simple check, no SMS).
+-- Returns first name, masked phone, card code, points, need/value/perRM, new?, last 10 point changes (date, order no, +points, −used).
