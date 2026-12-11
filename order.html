@@ -100,6 +100,8 @@ select{width:100%;border:1px solid var(--b300);border-radius:12px;padding:12px;f
 .hero1{text-align:center;padding:10px 0 2px}.hero1 img{width:150px;height:150px}.hero1 .tag{color:var(--brown);font-weight:800;font-size:17px;margin-top:-6px}
 .ccbox{display:flex;gap:8px}.ccbox .cc{flex:none;width:86px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--b300);border-radius:12px;background:#fff;font-size:16px}
 .hi{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--b200);border-radius:16px;padding:10px 12px;margin:4px 0 0}
+.saved{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.saved .sa{display:flex;align-items:flex-start;gap:8px;background:#fff;border:1.5px solid var(--b200);border-radius:12px;padding:9px 10px;text-align:left;font-family:inherit;font-size:14px;color:var(--navy);width:100%}.saved .sa.on{border-color:var(--brown);background:var(--b100)}.saved .sa span{flex:1;min-width:0;overflow-wrap:anywhere}.saved .x{flex:none;background:none;border:0;color:#9a8a78;font-size:18px;line-height:1;padding:0 4px;font-family:inherit}
+.rec{background:#fff;border:1px solid var(--b200);border-radius:14px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center}.rec .tx{flex:1;min-width:0;font-size:13.5px}.rec .btn{flex:none;padding:9px 12px;font-size:13.5px;min-height:0}
 .hi .av{flex:none;width:40px;height:40px;border-radius:20px;background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:17px}
 .hi a,.hi button{font-size:13px;font-weight:700;color:var(--brown);background:none;border:0;padding:4px;text-decoration:underline;font-family:inherit}
 </style>
@@ -127,7 +129,7 @@ const minDate=()=>sameDayOpen()?S.today:addDays(S.today,1);
 const outlet=()=>S.outlets.find(o=>o.id===S.loc)||S.outlets[0]||{id:"hq",name:"HQ Saujana Puchong",from:""};
 /* outlet opening (Central Market: from 1:00 PM) + same-day rules */
 const slotOk=t=>(!outlet().from||slotMin(t)>=slotMin(outlet().from))&&(S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin()));
-const S={started:false,sheet:null,review:false,loy:null,pts:null,ptsBusy:false,redeem:false,loc:"hq",outlets:[],inote:{},lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
+const S={started:false,addrs:[],recent:null,again:"",sheet:null,review:false,loy:null,pts:null,ptsBusy:false,redeem:false,loc:"hq",outlets:[],inote:{},lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
 const ERR={points:"Not enough points for the reward. Please untick it and try again.",points_off:"Points rewards are paused right now. Please untick it.",outlet_time:"This outlet is open for orders from 1:00 PM. Please choose a later time.",outlet:"Please choose the outlet again.",rider_note:"The note for the rider is too long (max 200 letters).",name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
   date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us.",quote:"Please wait for the delivery charge, then send again.",pin:"Please put the pin on your delivery address on the map."};
 const mOf=k=>S.menu.find(m=>m.id===k.split("|")[0]),qOf=id=>Object.entries(S.qty).filter(([k])=>k.split("|")[0]===id).reduce((a,[,q])=>a+q,0);
@@ -179,16 +181,29 @@ function hiBox(){const L=S.loy,p=S.pts,showP=L&&L.on&&p!=null&&S.ptsPhone===norm
   return`<div class="hi"><div class="av">${esc((S.name.trim()[0]||"?").toUpperCase())}</div><div style="flex:1;min-width:0"><b>Hi ${esc(S.name.split(" ")[0])}!</b><div class="muted" style="font-size:13.5px">${esc(S.phone)}${showP?` · ⭐ <b style="color:var(--navy)">${p.toLocaleString()} pts</b>`:""}</div></div>
    <div style="display:flex;flex-direction:column;align-items:flex-end">${L&&L.on?`<a href="card.html">My card</a>`:""}<button type="button" data-a="ptsChange">Change</button></div></div>
    ${showP&&p>=L.need?`<div class="note" style="margin-top:8px">🎁 You have enough points for <b>${RM(L.value)} off</b>. Tick it on the review page.</div>`:""}`;}
+/* saved addresses: kept on this phone only (localStorage), per phone number */
+const aKey=()=>"at_addrs_"+normP(S.phone);
+function loadAddrs(){try{const a=JSON.parse(localStorage.getItem(aKey())||"[]");return Array.isArray(a)?a.filter(x=>x&&typeof x.address==="string").slice(0,3):[];}catch(_){return[];}}
+function keepAddrs(){try{localStorage.setItem(aKey(),JSON.stringify(S.addrs));}catch(_){}}
+function saveAddr(){const ad=S.address.trim();if(ad.length<10)return;const k=ad.toLowerCase().replace(/\s+/g," ");
+  S.addrs=[{address:ad,rnote:S.rnote.trim(),pin:S.pin?[+S.pin[0].toFixed(6),+S.pin[1].toFixed(6)]:null},...S.addrs.filter(x=>x.address.trim().toLowerCase().replace(/\s+/g," ")!==k)].slice(0,3);keepAddrs();}
+function useAddr(a){if(!a)return;S.address=a.address;S.rnote=a.rnote||"";if(S.lm&&a.pin&&a.pin.length===2){S.pin=[+a.pin[0],+a.pin[1]];if(PIN)PIN.setLatLng(S.pin);if(MAP)MAP.setView(S.pin,17);}}
+function savedBlock(){if(!S.addrs.length)return"";const cur=S.address.trim().toLowerCase();
+  return`<label style="display:block;font-weight:700;font-size:14px;margin-bottom:6px">Your saved addresses</label><div class="saved">${S.addrs.map((a,i)=>`<div style="display:flex;gap:4px;align-items:center"><button type="button" class="sa ${a.address.trim().toLowerCase()===cur?"on":""}" data-a="useAddr" data-id="${i}"><b>📍</b><span>${esc(a.address)}${a.rnote?`<br><small class="muted">Rider: ${esc(a.rnote)}</small>`:""}</span></button><button type="button" class="x" data-a="delAddr" data-id="${i}" aria-label="Remove this address">×</button></div>`).join("")}</div><div class="hint" style="margin:-6px 0 10px">Saved on this phone only. Tap one to use it, or type a new address below.</div>`;}
+/* recent orders from the server (items only, no address) */
+async function fetchRecent(ph){S.recent=null;try{const{data,error}=await sb.rpc("recent_orders",{p_phone:ph});if(!error&&Array.isArray(data)&&normP(ph)===normP(S.phone)){S.recent=data;if(S.started&&!S.review&&!S.done)render();}}catch(_){}}
+function recentBlock(){const R=(S.recent||[]).filter(o=>Array.isArray(o.items)&&o.items.length);if(!R.length)return"";
+  return`<h2 style="margin-top:16px">Your recent orders</h2>${S.again?`<div class="note" style="margin-bottom:8px">${esc(S.again)}</div>`:""}${R.map((o,i)=>`<div class="rec"><div class="tx"><b>${o.date?esc(fmtD(o.date)):""}</b> · <span class="muted">${o.delivery?"Delivery":"Pick up"}</span><div class="muted" style="margin-top:2px">${o.items.map(x=>`${x.qty}× ${esc(x.name||"")}`).join(", ")}</div></div><button type="button" class="btn" data-a="again" data-id="${i}">Order again</button></div>`).join("")}`;}
 function form(){
   const cats=[...new Set(S.menu.map(m=>m.cat))];
-  return`${steps(2)}${hiBox()}
+  return`${steps(2)}${hiBox()}${recentBlock()}
   <h2 style="margin-top:16px">Menu</h2><p class="muted" style="margin:-4px 0 8px;font-size:14px">Tap an item to add it.</p>
   ${cats.map(c=>`<h2>${esc(c)}</h2><div class="grid">${S.menu.filter(m=>m.cat===c).map(tile).join("")}</div>`).join("")}
   <h2>Outlet</h2><div class="box"><div class="outs">${S.outlets.map(o=>`<button type="button" class="out ${S.loc===o.id?"on":""}" data-a="loc" data-id="${esc(o.id)}"><b>${esc(o.name)}</b><small>${o.from?`Pick up &amp; delivery from ${esc(o.from)}`:"Pick up &amp; delivery"}</small></button>`).join("")}</div></div>
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
-    ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
+    ${S.del&&S.lm?lmBlock():S.del?`${savedBlock()}<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
   <h2>Note for the kitchen</h2><div class="box">
     <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Extra kerak telur or cili potong">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
@@ -217,7 +232,7 @@ function reviewPage(){const L=S.loy,o=outlet(),fee=S.lm&&S.del&&S.quote?S.quote.
   <div class="bar"><div class="in"><div class="t"><small>${barNote()}</small><b id="tot">${RM(total())}</b></div><button class="btn wa" data-a="send" ${S.busy?"disabled":""}>${S.busy?"Sending…":S.lm?"Confirm & pay":"Confirm & send"}</button></div></div>`;}
 function barNote(){const c=`${count()} item${count()===1?"":"s"}`;if(!S.del)return c;if(!S.lm)return c+" + delivery";return S.quote?`${c} + delivery ${RM(S.quote.fee)}`:c+" + delivery (pin address)";}
 function lmBlock(){
-  return`<div class="field"><label>Pin your address on the map</label>
+  return`${savedBlock()}<div class="field"><label>Pin your address on the map</label>
     <div class="mrow"><input id="fFind" placeholder="Search area or building, e.g. Taman Medan" value="${esc(S.find||"")}" enterkeyhint="search"><button type="button" data-a="find">Search</button></div>
     <button type="button" class="btn loc block" data-a="here">📍 Use my current location</button>
     <div id="mapSlot"></div><div class="hint">Drag the pin or tap the map to put it exactly on your house.</div></div>
@@ -237,6 +252,7 @@ function mountMap(){const slot=document.getElementById("mapSlot");if(!slot)retur
     MAP=L.map(mapBox,{zoomControl:true,attributionControl:true}).setView(c,S.pin?17:12);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(MAP);
     MAP.on("click",e=>setPin(e.latlng.lat,e.latlng.lng,false));}
+  if(S.pin&&!PIN)setPin(S.pin[0],S.pin[1],false);
   setTimeout(()=>MAP.invalidateSize(),0);}
 function setPin(lat,lng,fly){S.pin=[lat,lng];
   if(!PIN){PIN=L.marker(S.pin,{draggable:true}).addTo(MAP);PIN.on("dragend",()=>{const p=PIN.getLatLng();setPin(p.lat,p.lng,false);});}else PIN.setLatLng(S.pin);
@@ -327,7 +343,17 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     if(d.length<8||d.length>11){S.err=ERR.phone;S.phone=d?"0"+d:"";render();return;}
     const z="0"+d,ph=z.length===11?`${z.slice(0,3)}-${z.slice(3,7)} ${z.slice(7)}`:z.length===10?`${z.slice(0,3)}-${z.slice(3,6)} ${z.slice(6)}`:z,changed=normP(ph)!==S.ptsPhone;S.phone=ph;S.err="";S.started=true;if(changed){S.pts=null;S.redeem=false;}
     try{localStorage.setItem("at_name",nm);localStorage.setItem("at_phone",ph);}catch(_){}
+    const who=normP(ph)!==S.who;S.who=normP(ph);S.addrs=loadAddrs();if(who){S.again="";fetchRecent(ph);}
+    if(S.addrs.length&&(who||!S.address.trim()))useAddr(S.addrs[0]);
     render();scrollTo(0,0);if(S.loy&&S.loy.on&&changed)checkPts(ph);return;}
+  if(a==="useAddr"){read();useAddr(S.addrs[+id]);render();askQuote();return;}
+  if(a==="delAddr"){read();S.addrs.splice(+id,1);keepAddrs();render();return;}
+  if(a==="again"){const o=(S.recent||[]).filter(o=>Array.isArray(o.items)&&o.items.length)[+id];if(!o)return;read();
+    const ids=new Set(S.menu.map(m=>m.id));let miss=0;S.qty={};
+    for(const x of o.items){if(!ids.has(x.id)){miss++;continue;}const k=x.id+"|"+(x.opt||"");setQty(k,(S.qty[k]||0)+(x.qty|0));}
+    S.again=count()?`Added to your order${miss?` (${miss} item${miss>1?"s are":" is"} no longer on the menu)`:""}. Check the menu, then tap Review order.`:"Sorry, these items are no longer on the menu.";
+    if(o.delivery&&!S.del){S.del=true;if(S.addrs.length&&!S.address.trim())useAddr(S.addrs[0]);}
+    render();askQuote();return;}
   if(a==="redeem"){S.redeem=b.checked;render();return;}
   if(a==="back"){S.review=false;S.err="";render();scrollTo(0,0);return;}
   if(a==="review"){
@@ -354,7 +380,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",loc:S.loc,notes:S.notes.trim(),riderNote:S.del?S.rnote.trim():"",delivery:S.del,date:S.date,time:S.time,items,redeem:!!disc(),quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
     S.busy=false;
     if(error||!data){const k=error&&String(error.message||"").trim();if(k==="quote"){S.qKey="";askQuote();}S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
-    S.done=data;S.review=false;S.sheet=null;try{localStorage.setItem("at_phone",S.phone.trim());}catch(_){}render();scrollTo(0,0);
+    if(S.del)saveAddr();S.done=data;S.review=false;S.sheet=null;try{localStorage.setItem("at_phone",S.phone.trim());}catch(_){}render();scrollTo(0,0);
     if(S.shop.phone&&!(data.feeSet||(S.lm&&!data.delivery)))setTimeout(()=>{location.href=waLink(waText(data));},400); /* open WhatsApp with the full order */}});
 document.addEventListener("input",e=>{const t=e.target;if(t.dataset.n){S.inote[t.dataset.n]=t.value;return;}if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
   const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}});
