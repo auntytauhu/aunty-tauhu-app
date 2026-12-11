@@ -76,7 +76,7 @@ select{width:100%;border:1px solid var(--b300);border-radius:12px;padding:12px;f
 .tile{position:relative;display:flex;flex-direction:column;text-align:left;border:1px solid var(--b200);background:#fff;border-radius:16px;padding:0;overflow:hidden;font:inherit;color:inherit}
 .tile .ph{aspect-ratio:1/1;width:100%;background:var(--b100);display:flex;align-items:center;justify-content:center;color:var(--sand);font-size:30px;font-weight:800}
 .tile .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.tile .tx{padding:8px 10px 10px}.tile b{display:block;font-size:14.5px;line-height:1.25}.tile .pr{color:var(--brown);font-weight:800;font-size:14px;margin-top:2px}
+.tile .tx{padding:8px 42px 10px 10px}.tile b{display:block;font-size:14.5px;line-height:1.25}.tile .pr{color:var(--brown);font-weight:800;font-size:14px;margin-top:2px}
 .tile .ch{color:var(--green);font-weight:700;font-size:12.5px;margin-top:2px}
 .tile .qb{position:absolute;top:8px;right:8px;min-width:28px;height:28px;border-radius:14px;background:var(--navy);color:#fff;font-weight:800;font-size:14px;line-height:28px;text-align:center;padding:0 6px}
 .tile.has{border:2px solid var(--navy)}
@@ -94,6 +94,14 @@ select{width:100%;border:1px solid var(--b300);border-radius:12px;padding:12px;f
 .rv h4{margin:0 0 4px;font-size:13px;letter-spacing:.5px;text-transform:uppercase;color:var(--brown)}
 .redeem{display:flex;gap:10px;align-items:center;border:2px dashed var(--sand);border-radius:14px;padding:12px;margin:12px 0;background:#fffaf0}
 .redeem input{width:22px;height:22px;accent-color:var(--navy)}
+/* front page + steps */
+.steps{display:flex;gap:4px;justify-content:center;margin:2px 0 10px}.steps span{flex:1;max-width:84px;text-align:center;font-size:11.5px;font-weight:700;color:#9a8f86;border-top:3px solid var(--b200);padding-top:5px}
+.steps span.on{color:var(--navy);border-color:var(--navy)}.steps span.done{color:var(--brown);border-color:var(--sand)}
+.hero1{text-align:center;padding:10px 0 2px}.hero1 img{width:150px;height:150px}.hero1 .tag{color:var(--brown);font-weight:800;font-size:17px;margin-top:-6px}
+.ccbox{display:flex;gap:8px}.ccbox .cc{flex:none;width:86px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--b300);border-radius:12px;background:#fff;font-size:16px}
+.hi{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--b200);border-radius:16px;padding:10px 12px;margin:4px 0 0}
+.hi .av{flex:none;width:40px;height:40px;border-radius:20px;background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:17px}
+.hi a,.hi button{font-size:13px;font-weight:700;color:var(--brown);background:none;border:0;padding:4px;text-decoration:underline;font-family:inherit}
 </style>
 </head>
 <body>
@@ -119,7 +127,7 @@ const minDate=()=>sameDayOpen()?S.today:addDays(S.today,1);
 const outlet=()=>S.outlets.find(o=>o.id===S.loc)||S.outlets[0]||{id:"hq",name:"HQ Saujana Puchong",from:""};
 /* outlet opening (Central Market: from 1:00 PM) + same-day rules */
 const slotOk=t=>(!outlet().from||slotMin(t)>=slotMin(outlet().from))&&(S.date!==S.today||(sameDayOpen()&&slotMin(t)>nowMin()));
-const S={sheet:null,review:false,loy:null,pts:null,ptsBusy:false,redeem:false,loc:"hq",outlets:[],inote:{},lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
+const S={started:false,sheet:null,review:false,loy:null,pts:null,ptsBusy:false,redeem:false,loc:"hq",outlets:[],inote:{},lm:false,pin:null,quote:null,qBusy:false,qErr:"",qKey:"",now:"00:00",cutoff:"15:00",loadedAt:Date.now(),menu:[],shop:{},today:"",qty:{},open:{},del:false,date:"",time:"",name:"",phone:"",rnote:"",address:"",notes:"",err:"",busy:false,done:null};
 const ERR={points:"Not enough points for the reward. Please untick it and try again.",points_off:"Points rewards are paused right now. Please untick it.",outlet_time:"This outlet is open for orders from 1:00 PM. Please choose a later time.",outlet:"Please choose the outlet again.",rider_note:"The note for the rider is too long (max 200 letters).",name:"Please enter your name.",phone:"Please enter a phone number we can WhatsApp (e.g. 012-345 6789).",address:"Please enter the full delivery address.",notes:"Remarks are too long (max 300 letters).",
   date:"Please choose a date from today onwards.",same_day_closed:"Same-day orders close at 3:00 PM. Please choose tomorrow or a later date.",time_passed:"That time has passed. Please choose a later time.",time:"Please choose a time.",items:"Please choose at least one item.",filling:"Please choose Daging, Ayam or Veggie for each item.",too_many:"You have sent many orders today. Please WhatsApp us instead.",busy:"We are getting many orders right now. Please try again in a few minutes or WhatsApp us.",quote:"Please wait for the delivery charge, then send again.",pin:"Please put the pin on your delivery address on the map."};
 const mOf=k=>S.menu.find(m=>m.id===k.split("|")[0]),qOf=id=>Object.entries(S.qty).filter(([k])=>k.split("|")[0]===id).reduce((a,[,q])=>a+q,0);
@@ -134,7 +142,7 @@ async function load(){
   const{data,error}=await sb.rpc("order_form_info");
   if(error||!data){app.innerHTML=`<div class="err">Couldn't load the menu. Please check your connection and refresh.</div>`;return;}
   Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],outlets:(data.outlets&&data.outlets.length?data.outlets:[{id:"hq",name:"HQ Saujana Puchong",from:""}]),shop:data.shop||{},loy:data.loyalty||null,today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);
-  try{const ph=localStorage.getItem("at_phone"),nm=localStorage.getItem("at_name");if(nm&&!S.name)S.name=nm;if(ph){S.phone=ph;checkPts(ph);}}catch(_){}
+  try{const ph=localStorage.getItem("at_phone"),nm=localStorage.getItem("at_name");if(nm&&!S.name)S.name=nm;if(ph)S.phone=ph;}catch(_){}
   render();}
 /* loyalty: phone number = account (no password). Shows points only. */
 async function checkPts(ph){ph=String(ph||"").trim();if(normP(ph).length<9){S.pts=null;S.ptsErr="Enter your phone number, e.g. 012-345 6789";render();return;}
@@ -152,19 +160,36 @@ function ptsBox(){const L=S.loy;if(!L||!L.on)return"";
     <div class="prow"><input id="fPts" type="tel" placeholder="Your phone number" value="${esc(S.phone)}" autocomplete="tel"><button type="button" data-a="pts" ${S.ptsBusy?"disabled":""}>${S.ptsBusy?"…":"Check"}</button></div>
     ${S.ptsErr?`<div class="hint" style="color:var(--red)">${esc(S.ptsErr)}</div>`:""}<div class="hint"><a href="card.html" style="color:var(--brown);font-weight:700">Open my loyalty card →</a></div></div>`;}
 
+function steps(n){return`<div class="steps">${["Details","Order","Review","Pay"].map((t,i)=>`<span class="${i+1===n?"on":i+1<n?"done":""}">${i+1}. ${t}</span>`).join("")}</div>`;}
+const localNo=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("60"))d=d.slice(2);if(d.startsWith("0"))d=d.slice(1);return d;};
+/* ---- step 1: front page (name + phone) ---- */
+function startPage(){const L=S.loy,back=!!(S.name&&S.phone);
+  return`${steps(1)}<div class="hero1"><img src="icons/icon-192.png" alt="Aunty Tauhu"><div class="tag">Dah tauhu belum?</div></div>
+  <h1 style="text-align:center;margin-top:10px">${back?`Welcome back, ${esc(S.name.split(" ")[0])}!`:"Welcome to Aunty Tauhu"}</h1>
+  <p class="sub" style="text-align:center">Tell us who you are, then choose your order.</p>
+  <div class="box" style="margin-top:14px">
+   <div class="field"><label for="sName">Name</label><input id="sName" maxlength="60" autocomplete="name" autocapitalize="words" value="${esc(S.name)}"></div>
+   <div class="field" style="margin:0"><label for="sPhone">Phone number (WhatsApp)</label><div class="ccbox"><div class="cc">🇲🇾 +60</div><input id="sPhone" type="tel" inputmode="tel" maxlength="14" autocomplete="tel-national" placeholder="12-345 6789" value="${esc(localNo(S.phone))}" style="flex:1;min-width:0;border:1px solid var(--b300);border-radius:12px;padding:12px;font:inherit;font-size:16px"></div></div></div>
+  ${L&&L.on?`<div class="note" style="margin-top:12px">⭐ <b>Collect points with this number.</b> Every RM1 = 1 point, ${L.need.toLocaleString()} points = ${RM(L.value)} off.</div>`:""}
+  ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
+  <button class="btn block" style="margin-top:14px;font-size:18px;padding:16px" data-a="start">Start order</button>
+  ${L&&L.on?`<p style="text-align:center;margin-top:12px"><a href="card.html" style="color:var(--brown);font-weight:700">See my loyalty card →</a></p>`:""}`;}
+/* greeting + points on the order page */
+function hiBox(){const L=S.loy,p=S.pts,showP=L&&L.on&&p!=null&&S.ptsPhone===normP(S.phone);
+  return`<div class="hi"><div class="av">${esc((S.name.trim()[0]||"?").toUpperCase())}</div><div style="flex:1;min-width:0"><b>Hi ${esc(S.name.split(" ")[0])}!</b><div class="muted" style="font-size:13.5px">${esc(S.phone)}${showP?` · ⭐ <b style="color:var(--navy)">${p.toLocaleString()} pts</b>`:""}</div></div>
+   <div style="display:flex;flex-direction:column;align-items:flex-end">${L&&L.on?`<a href="card.html">My card</a>`:""}<button type="button" data-a="ptsChange">Change</button></div></div>
+   ${showP&&p>=L.need?`<div class="note" style="margin-top:8px">🎁 You have enough points for <b>${RM(L.value)} off</b>. Tick it on the review page.</div>`:""}`;}
 function form(){
   const cats=[...new Set(S.menu.map(m=>m.cat))];
-  return`<header><img src="icons/icon-192.png" alt="Aunty Tauhu"><h1>Order form</h1><p class="sub">Tap an item to add it. You can check everything before you pay.</p></header>
-  ${ptsBox()}
+  return`${steps(2)}${hiBox()}
+  <h2 style="margin-top:16px">Menu</h2><p class="muted" style="margin:-4px 0 8px;font-size:14px">Tap an item to add it.</p>
   ${cats.map(c=>`<h2>${esc(c)}</h2><div class="grid">${S.menu.filter(m=>m.cat===c).map(tile).join("")}</div>`).join("")}
   <h2>Outlet</h2><div class="box"><div class="outs">${S.outlets.map(o=>`<button type="button" class="out ${S.loc===o.id?"on":""}" data-a="loc" data-id="${esc(o.id)}"><b>${esc(o.name)}</b><small>${o.from?`Pick up &amp; delivery from ${esc(o.from)}`:"Pick up &amp; delivery"}</small></button>`).join("")}</div></div>
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
     ${S.del&&S.lm?lmBlock():S.del?`<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
-  <h2>Your details</h2><div class="box">
-    <div class="field"><label for="fName">Name</label><input id="fName" maxlength="60" autocomplete="name" autocapitalize="words" value="${esc(S.name)}"></div>
-    <div class="field"><label for="fPhone">Phone (WhatsApp)</label><input id="fPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="012-345 6789" value="${esc(S.phone)}"></div>
+  <h2>Note for the kitchen</h2><div class="box">
     <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Extra kerak telur or cili potong">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
   <div class="note" style="margin-top:14px"><b>Next:</b> tap <b>Review order</b> to check everything before ${S.lm?"you pay":"sending it to us on WhatsApp"}.</div>
@@ -172,7 +197,7 @@ function form(){
   ${S.sheet?itemSheet():""}`;}
 /* ---- review page (before payment / WhatsApp) ---- */
 function reviewPage(){const L=S.loy,o=outlet(),fee=S.lm&&S.del&&S.quote?S.quote.fee:null;
-  return`<header><h1>Review your order</h1><p class="sub">Please check everything before you continue.</p></header>
+  return`${steps(3)}<header><h1>Review your order</h1><p class="sub">Please check everything before you continue.</p></header>
   <div class="box rv" style="margin-top:12px"><h4>Items</h4>${lines().map(l=>`<div class="r"><span>${l.qty} × ${esc(l.name)}${l.note?`<small>Note: ${esc(l.note)}</small>`:""}</span><span>${RM(l.qty*l.m.price)}</span></div>`).join("")}
    <div class="r"><span>Items total</span><span>${RM(itemsSum())}</span></div>
    ${disc()?`<div class="r" style="color:var(--green)"><span>🎁 ${L.need.toLocaleString()} points reward</span><span>−${RM(disc())}</span></div>`:""}
@@ -286,7 +311,7 @@ function done(){const d=S.done;if(d.feeSet||(S.lm&&!d.delivery))return donePay()
   <div class="note">After you send the WhatsApp message, we will reply with the total to pay${d.delivery?" (including delivery)":""}.</div>
   <button class="btn sec block" style="margin-top:10px" data-a="again">Make another order</button>`;}
 
-function render(){app.innerHTML=S.done?done():S.review?reviewPage():form();if(!S.done&&!S.review&&S.lm&&S.del)mountMap();document.body.style.overflow=S.sheet&&!S.review&&!S.done?"hidden":"";}
+function render(){app.innerHTML=S.done?steps(4)+done():!S.started?startPage():S.review?reviewPage():form();if(!S.done&&S.started&&!S.review&&S.lm&&S.del)mountMap();document.body.style.overflow=S.sheet&&!S.review&&!S.done?"hidden":"";}
 function read(){const v=id=>{const e=document.getElementById(id);return e?e.value:undefined;};
   for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["rnote","fRider"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
 function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else delete S.qty[id];}
@@ -296,7 +321,13 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   if(a==="pick"){S.sheet=id;render();return;}
   if(a==="close"){S.sheet=null;render();return;}
   if(a==="pts"){const v=$("#fPts");checkPts(v?v.value:S.phone);return;}
-  if(a==="ptsChange"){S.pts=null;S.ptsPhone=undefined;S.redeem=false;try{localStorage.removeItem("at_phone");}catch(_){}render();return;}
+  if(a==="ptsChange"){S.started=false;S.review=false;S.redeem=false;S.err="";render();scrollTo(0,0);return;}
+  if(a==="start"){const nm=($("#sName").value||"").trim(),d=localNo($("#sPhone").value);S.name=nm;
+    if(nm.length<2){S.err=ERR.name;render();return;}
+    if(d.length<8||d.length>11){S.err=ERR.phone;S.phone=d?"0"+d:"";render();return;}
+    const z="0"+d,ph=z.length===11?`${z.slice(0,3)}-${z.slice(3,7)} ${z.slice(7)}`:z.length===10?`${z.slice(0,3)}-${z.slice(3,6)} ${z.slice(6)}`:z,changed=normP(ph)!==S.ptsPhone;S.phone=ph;S.err="";S.started=true;if(changed){S.pts=null;S.redeem=false;}
+    try{localStorage.setItem("at_name",nm);localStorage.setItem("at_phone",ph);}catch(_){}
+    render();scrollTo(0,0);if(S.loy&&S.loy.on&&changed)checkPts(ph);return;}
   if(a==="redeem"){S.redeem=b.checked;render();return;}
   if(a==="back"){S.review=false;S.err="";render();scrollTo(0,0);return;}
   if(a==="review"){
@@ -328,7 +359,8 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
 document.addEventListener("input",e=>{const t=e.target;if(t.dataset.n){S.inote[t.dataset.n]=t.value;return;}if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
   const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}});
 document.addEventListener("change",e=>{if(e.target.id==="fDate"){read();if(S.time&&!slotOk(S.time))S.time="";render();askQuote();}});
-document.addEventListener("keydown",e=>{if(e.target.id==="fFind"&&e.key==="Enter"){e.preventDefault();findPlace();}});
+document.addEventListener("keydown",e=>{if(e.target.id==="fFind"&&e.key==="Enter"){e.preventDefault();findPlace();}
+  if((e.target.id==="sName"||e.target.id==="sPhone")&&e.key==="Enter"){e.preventDefault();document.querySelector('[data-a="start"]').click();}});
 load();
 </script>
 </body>
