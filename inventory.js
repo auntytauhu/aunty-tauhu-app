@@ -330,8 +330,8 @@ function invLine(series,labels,o={}){const W=340,H=o.h||170,pl=34,pr=10,pt=12,pb
   const all=series.flatMap(s=>s.vals.filter(v=>v!=null));if(!all.length||!n)return`<div class="empty">No data for this period.</div>`;
   let mx=Math.max(...all),mn=o.zero===false?Math.min(...all):Math.min(0,...all);if(mx===mn){mx+=1;mn=Math.max(0,mn-1);}
   const x=i=>pl+(W-pl-pr)*(n<2?.5:i/(n-1)),y=v=>pt+(H-pt-pb)*(1-(v-mn)/(mx-mn));const fy=o.fmt||fq;
-  let g=`<line x1="${pl}" y1="${y(mn)}" x2="${W-pr}" y2="${y(mn)}" stroke="#b4c8e4"/>`;
-  [mn,(mn+mx)/2,mx].forEach(v=>{g+=`<text x="${pl-4}" y="${y(v)+3}" font-size="9" text-anchor="end" fill="#6b6f78">${esc(fy(v))}</text><line x1="${pl}" y1="${y(v)}" x2="${W-pr}" y2="${y(v)}" stroke="#d3e0f1" stroke-dasharray="2 3"/>`;});
+  let g=`<line x1="${pl}" y1="${y(mn)}" x2="${W-pr}" y2="${y(mn)}" stroke="#dcc3b0"/>`;
+  [mn,(mn+mx)/2,mx].forEach(v=>{g+=`<text x="${pl-4}" y="${y(v)+3}" font-size="9" text-anchor="end" fill="#6b6f78">${esc(fy(v))}</text><line x1="${pl}" y1="${y(v)}" x2="${W-pr}" y2="${y(v)}" stroke="#ecdccf" stroke-dasharray="2 3"/>`;});
   const li=n<=2?[...Array(n).keys()]:[0,Math.floor((n-1)/2),n-1];
   li.forEach(i=>{g+=`<text x="${x(i)}" y="${H-8}" font-size="9" text-anchor="${i===0?"start":i===n-1?"end":"middle"}" fill="#6b6f78">${esc(labels[i])}</text>`;});
   series.forEach((s,si)=>{const c=s.color||INV_COLORS[si%INV_COLORS.length];let d="",pen=false;
@@ -429,7 +429,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy2);padding:6px 0}
 .qsum{font-size:11px;color:#6b6f78;margin-top:5px}
 .stpill{display:inline-block;border-radius:999px;padding:5px 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
 .st-available{background:var(--green-bg);color:var(--green)}.st-low{background:#ffe8d1;color:#a14d00}.st-out{background:var(--red-bg);color:var(--red)}.st-none{background:var(--navy-100);color:var(--navy2)}
-.chev{color:#8fa6c6;font-size:22px;flex:none;margin-left:-2px}
+.chev{color:#b5a08f;font-size:22px;flex:none;margin-left:-2px}
 .irow.todo .nm{color:#3b3f48}
 .lhead{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px}.lhead h3{margin:0}.lhead h3 span{text-transform:none;font-weight:400;letter-spacing:0}.lhead>span{font-size:12px;color:#6b6f78;font-weight:600}
 .pbar{height:8px;background:var(--b200);border-radius:99px;overflow:hidden;margin-top:10px}.pbar i{display:block;height:100%;background:var(--green);border-radius:99px}
