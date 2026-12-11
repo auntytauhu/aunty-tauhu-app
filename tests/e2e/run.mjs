@@ -228,6 +228,7 @@ async function staffPage(role, delivery, fnBody) {
   assert.equal(await page.locator('[data-a="preLmBook"]').count(), 0);
   assert.doesNotMatch(await page.locator('body').innerText(), /Today's deliveries/);
   ok('manual mode: no Lalamove buttons for staff');
+  await page.locator('header [data-a="home"]').click();
   await page.locator('[data-a="tab"][data-id="settings"]').first().click();
   await page.waitForSelector('text=Delivery charge & Lalamove');
   await page.locator('[data-a="preDlvMode"][data-id="lalamove"]').click();
