@@ -148,7 +148,7 @@ function preView(){const f=ui.preF||"todo",all=preList(),todo=all.filter(o=>!cus
   ${f==="todo"?sec("Today's deliveries · Lalamove",lmTodayList(),"Paid orders for today. Tap Book Lalamove, then send the tracking link."):""}
   <div id="preList">${f==="todo"?sec("1. Set delivery charge",fee,"Check the address, type the charge and tap Save.")+sec(LM_ON()?"Wait for payment":"2. Send total · wait for payment",rest,LM_ON()?"Check the receipt in WhatsApp, then tap Paid.":""):
     list.map(preCard).join("")}${list.length?`<div class="empty" data-none style="display:none">No order matches.</div>`:`<div class="empty">${f==="todo"?"Nothing to do. New orders from the form will appear here.":"No orders here."}</div>`}</div>`;}
-function preClick(a,id,el){const o=id&&DB.orders.find(x=>x.id===String(id).split(":")[0]);
+function preClick(a,id,el){if(a.startsWith("prePl")){const r=placeClick(a,id);if(r!==null)return r;}const o=id&&DB.orders.find(x=>x.id===String(id).split(":")[0]);
   switch(a){
     case"preF":ui.preF=id;return;
     case"preLmBook":lmDo("book",o);return false;
@@ -212,3 +212,107 @@ function loyaltyCard(){if(!API.isOwner())return"";const L=Object.assign({...LOYA
    <button class="btn sm block" data-a="preLoySave">Save loyalty settings</button>
    <div class="field" style="margin:12px 0 0"><label>Check a customer's points</label><div class="row" style="gap:6px"><input id="lyQ" type="tel" placeholder="Phone number" value="${esc(q)}" style="flex:1"><button class="btn sm sec" data-a="preLoyQ">Check</button></div>
    ${q?`<div class="note" style="margin-top:8px">${esc(q)}: <b>${loyaltyPoints(q).toLocaleString()} points</b> · ${DB.orders.filter(o=>o.channel==="direct"&&normPhone(o.phone)===normPhone(q)&&o.status!=="cancelled").length} orders</div>`:""}</div></div>`;}
+
+/* ---- Lalamove to / from vendors & suppliers (DD, Kuekas, ayam supplier…) ----
+   Owner saves the places (address, map point, contact) in kv 'delivery'.places.
+   Owner and kitchen staff tap "Book Lalamove now": the price shows first, then the rider is booked. */
+const PLACES=()=>Array.isArray(DB.delivery&&DB.delivery.places)?DB.delivery.places:[];
+const placeOf=id=>PLACES().find(p=>p.id===id);
+const placeMissing=p=>{const m=[];if(!(Number(p.lat)&&Number(p.lng)))m.push("map point");if(String(p.address||"").trim().length<5)m.push("address");if(String(p.phone||"").replace(/\D/g,"").length<9)m.push("phone");return m;};
+const outletById=id=>OUTLETS().find(x=>x.id===id)||OUTLETS()[0];
+const placeRoute=(p,loc)=>{const o=outletShort(outletById(loc||p.loc||"hq"));return p.dir==="from"?`${esc(p.name)} → ${esc(o)}`:`${esc(o)} → ${esc(p.name)}`;};
+const klDay=t=>new Date(t).toLocaleDateString("en-CA",{timeZone:"Asia/Kuala_Lumpur"});
+function placeBookings(pid){const t=today();
+  return(DB.dlv||[]).filter(d=>String(d.order_id||"").startsWith(`place:${pid}:`)&&(klDay(d.booked_at||0)===t||["ASSIGNING_DRIVER","ON_GOING","PICKED_UP"].includes(d.status)))
+    .sort((a,b)=>String(b.booked_at).localeCompare(String(a.booked_at)));}
+function placeMsg(p,d){const m=d.meta||{},to=m.dir!=="from";
+  return[`Hi ${p.contact||p.name}, ${to?"your Aunty Tauhu order is coming with Lalamove 🛵":"a Lalamove rider is coming to collect for Aunty Tauhu 🛵"}`,
+    ...(m.item?[`Items: ${m.item}`]:[]),...(d.driver&&d.driver.name?[`Rider: ${d.driver.name}${d.driver.plate?` (${d.driver.plate})`:""}${d.driver.phone?` · ${d.driver.phone}`:""}`]:[]),
+    ...(d.share_link?[`Live map: ${d.share_link}`]:[]),``,`Thank you!`].join("\n");}
+function placeDlvBox(p,d){const[l,c]=LM_LABEL[d.status]||[d.status,"b-navy"],live=!LM_DEAD.includes(d.status)&&d.status!=="COMPLETED",busy=ui.lmBusy===d.order_id,m=d.meta||{};
+  return`<div class="lmbox"><div class="row between"><b>${esc(m.dir==="from"?`${p.name} → ${m.outlet||"HQ"}`:`${m.outlet||"HQ"} → ${p.name}`)}</b><span class="badge ${c}">${l}</span></div>
+   ${d.driver&&d.driver.name?`<div style="margin-top:6px">🛵 <b>${esc(d.driver.name)}</b> ${esc(d.driver.plate||"")} ${d.driver.phone?`· <a href="tel:${esc(d.driver.phone)}">${esc(d.driver.phone)}</a>`:""}</div>`:""}
+   <div class="muted" style="margin-top:4px">${m.item?`${esc(m.item)} · `:""}Lalamove RM${s2d(d.price||0)}${d.priority_fee?` + tip RM${s2d(d.priority_fee)}`:""} · booked ${d.booked_at?fmtT(d.booked_at):""} by ${esc(d.booked_by||"")}</div>
+   ${live?`${p.phone?`<button class="btn wa block" style="margin-top:8px" data-a="prePlWa" data-id="${esc(d.order_id)}">WhatsApp the Lalamove link to ${esc(p.name)}</button>`:""}
+   <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm sec" data-a="prePlRefresh" data-id="${esc(d.order_id)}" ${busy?"disabled":""}>↻ Update</button>
+    ${d.share_link?`<a class="btn sm sec" style="text-decoration:none" href="${esc(d.share_link)}" target="_blank" rel="noopener">Live map</a>`:""}
+    ${d.status==="ASSIGNING_DRIVER"?`<button class="btn sm sec" data-a="prePlTip" data-id="${esc(d.order_id)}" ${busy?"disabled":""}>Tip rider +RM2</button><button class="btn sm ghost" style="color:var(--red)" data-a="prePlCancel" data-id="${esc(d.order_id)}" ${busy?"disabled":""}>Cancel booking</button>`:""}</div>`:""}</div>`;}
+function placeCard(p){const ty=(ui.plTyped||{})[p.id]||{},itm=ty.item!=null?ty.item:(p.item||""),lsel=ty.loc||p.loc||"hq",miss=placeMissing(p),own=API.isOwner(),busy=ui.lmBusy===p.id,outs=OUTLETS(),bk=placeBookings(p.id);
+  const live=bk.some(d=>["ASSIGNING_DRIVER","ON_GOING","PICKED_UP"].includes(d.status));
+  return`<div class="card pcard" style="margin-bottom:12px"><div class="row between" style="align-items:flex-start"><div><b style="font-size:16.5px">${esc(p.name)}</b>
+     <div class="muted">${p.dir==="from"?"Collect from here":"Send to here"}${p.contact?` · ${esc(p.contact)}`:""}${p.phone?` · ${esc(p.phone)}`:""}</div></div>
+     ${own?`<button class="btn sm ghost" data-a="prePlEdit" data-id="${esc(p.id)}">Edit</button>`:""}</div>
+   ${p.address?`<div class="muted" style="margin-top:4px">📍 ${esc(p.address)}</div>`:""}
+   ${miss.length?`<div class="note" style="margin:10px 0 0">Needs ${miss.join(", ")} before booking. ${own?"Tap <b>Edit</b>.":"Ask the owner to add it."}</div>`
+   :`<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${outs.length>1?`<select id="plL_${esc(p.id)}" style="flex:1;min-width:130px;padding:10px;border-radius:10px;border:1px solid var(--b300);background:#fff;font:inherit">${outs.map(o=>`<option value="${esc(o.id)}" ${lsel===o.id?"selected":""}>${p.dir==="from"?"To":"From"} ${esc(outletShort(o))}</option>`).join("")}</select>`:""}
+      <input id="plI_${esc(p.id)}" style="flex:2;min-width:150px;padding:10px;border-radius:10px;border:1px solid var(--b300);font:inherit" placeholder="Items (optional)" value="${esc(itm)}"></div>
+    <button class="btn block" style="margin-top:8px" data-a="prePlBook" data-id="${esc(p.id)}" ${busy||!LM_ON()?"disabled":""}>${busy?"Checking Lalamove…":live?"Book another Lalamove":`Book Lalamove now · ${placeRoute(p)}`}</button>
+    <div class="muted" style="text-align:center;margin-top:4px">Rider comes now. You'll see the price before it's booked.</div>`}
+   ${bk.map(d=>placeDlvBox(p,d)).join("")}</div>`;}
+function placesSection(){const P=PLACES(),own=API.isOwner();
+  return`${LM_ON()?"":`<div class="note">Lalamove is off. ${own?"Turn it on in Settings → Delivery.":"Ask the owner to turn it on."}</div>`}
+  ${P.length?P.map(placeCard).join(""):`<div class="card empty">${own?"Add DD, Kuekas or your ayam supplier once (address, map point, phone). Then you or the kitchen can book a rider with one tap.":"No places yet. Ask the owner to add DD / Kuekas."}</div>`}
+  ${own?`<button class="btn ghost block" data-a="prePlEdit" data-id="">+ Add place</button>`:""}`;}
+function sendView(){return`<p class="muted" style="margin-top:0">Food ready? Book a Lalamove rider to the vendor in one tap.</p>${placesSection()}`;}
+function placeSheet(s,err){const p=s.draft||(s.id?placeOf(s.id)||{}:{dir:"to",loc:"hq"}),outs=OUTLETS();
+  const vs=(DB.vendors||[]).filter(v=>v.active).map(v=>v.name).filter(n=>!PLACES().some(x=>x.name===n));
+  return`<h2>${s.id?`Edit ${esc(p.name||"place")}`:"Add Lalamove place"}</h2>${err}
+  <div class="field"><label>Name</label><input id="plN" value="${esc(p.name||"")}" placeholder="e.g. DD, Kuekas, Ayam supplier" list="plVend"><datalist id="plVend">${vs.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>
+  <div class="field"><label>Rider goes</label><select id="plD"><option value="to" ${p.dir!=="from"?"selected":""}>From our shop → to this place (send food)</option><option value="from" ${p.dir==="from"?"selected":""}>From this place → to our shop (collect, e.g. ayam)</option></select></div>
+  ${outs.length>1?`<div class="field"><label>Our shop (usual)</label><select id="plL">${outs.map(o=>`<option value="${esc(o.id)}" ${(p.loc||"hq")===o.id?"selected":""}>${esc(o.name)}</option>`).join("")}</select></div>`:""}
+  <div class="field"><label>Address</label><textarea id="plA" rows="2" placeholder="Full address">${esc(p.address||"")}</textarea></div>
+  <div class="field"><label>Map point (latitude, longitude)</label><input id="plLL" inputmode="decimal" placeholder="e.g. 3.03512, 101.62188" value="${esc(p.ll!=null?p.ll:p.lat&&p.lng?`${p.lat}, ${p.lng}`:"")}">
+   <div class="hint">Google Maps: press and hold on the place, copy the numbers at the top, paste here. Or stand at the place and tap below.</div>
+   <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm sec" data-a="prePlHere">📍 Use my location now</button><button class="btn sm sec" data-a="prePlMap">Check on Google Maps</button></div></div>
+  <div class="grid2"><div class="field"><label>Contact name</label><input id="plC" value="${esc(p.contact||"")}" placeholder="Who receives"></div>
+   <div class="field"><label>Phone</label><input id="plP" inputmode="tel" value="${esc(p.phone||"")}" placeholder="012-345 6789"></div></div>
+  <div class="field"><label>Usual items (optional)</label><input id="plI" value="${esc(p.item||"")}" placeholder="e.g. 10 packs tauhu"></div>
+  <div class="field"><label>Note for the rider (optional)</label><input id="plR" value="${esc(p.note||"")}" placeholder="e.g. Pass to cashier"></div>
+  <button class="btn block" data-a="prePlSave" data-id="${esc(s.id||"")}">Save</button>
+  ${s.id?`<button class="btn ghost block" style="margin-top:8px;color:var(--red)" data-a="prePlDel" data-id="${esc(s.id)}">Remove this place</button>`:""}`;}
+function parseLL(v){const m=String(v||"").match(/(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{2,3}\.\d+)/);if(!m)return null;const la=+m[1],lg=+m[2];return la>0.8&&la<7.5&&lg>99.5&&lg<119.5?[la,lg]:null;}
+async function plBook(p){const sel=document.getElementById("plL_"+p.id),inp=document.getElementById("plI_"+p.id);
+  const loc=sel?sel.value:(p.loc||"hq"),item=inp?inp.value.trim().slice(0,200):"";
+  ui.plTyped=Object.assign(ui.plTyped||{},{[p.id]:{loc,item}}); // keep what staff typed when the page redraws
+  ui.lmBusy=p.id;render();
+  try{let r=await lmCall({action:"book_place",place_id:p.id,loc,item});
+    let tries=0;
+    while(r.need_confirm&&tries<3){tries++;ui.lmBusy=null;render();
+      if(!confirm(`Lalamove ${placeRoute(p,loc).replace(/&amp;/g,"&")} costs RM${s2d(r.price)} now. A rider will come straight away.\n\nBook it?`))return;
+      ui.lmBusy=p.id;render();r=await lmCall({action:"book_place",place_id:p.id,loc,item,confirm:true,max:r.price});}
+    if(!r.delivery)return;
+    lmKeep(r.delivery);delete ui.plTyped[p.id];API.log("Lalamove booked",`${p.name} · RM${s2d(r.delivery.price||0)}`);save();toast(`Lalamove booked to ${p.dir==="from"?"collect from":""} ${p.name}`.replace("  "," "));}
+  catch(e){toast(e.message||"Couldn't reach Lalamove",true);}
+  finally{ui.lmBusy=null;render();}}
+async function plDo(a,did){const d=(DB.dlv||[]).find(x=>x.order_id===did);if(!d)return;const nm=(d.meta&&d.meta.name)||"vendor";
+  if(a==="cancel"&&!confirm("Cancel this Lalamove booking?"))return;
+  ui.lmBusy=did;render();
+  try{if(a==="refresh"){const r=await lmCall({action:"refresh",order_id:did});lmKeep(r.delivery);toast("Updated");}
+    else if(a==="tip"){const r=await lmCall({action:"priority",order_id:did,amount:2});lmKeep(r.delivery);API.log("Lalamove tip",`${nm} +RM2`);save();toast("Tip RM2 added");}
+    else if(a==="cancel"){const r=await lmCall({action:"cancel",order_id:did});lmKeep(r.delivery);API.log("Lalamove cancelled",nm);save();toast("Booking cancelled");}}
+  catch(e){toast(e.message||"Couldn't reach Lalamove",true);}
+  finally{ui.lmBusy=null;render();}}
+function placeClick(a,id){
+  switch(a){
+    case"prePlBook":{const p=placeOf(id);if(p)plBook(p);return false;}
+    case"prePlRefresh":plDo("refresh",id);return false;
+    case"prePlTip":plDo("tip",id);return false;
+    case"prePlCancel":plDo("cancel",id);return false;
+    case"prePlWa":{const d=(DB.dlv||[]).find(x=>x.order_id===id),p=d&&placeOf((d.meta||{}).place||String(id).split(":")[1]);if(!d||!p)return false;
+      API.log("Lalamove link sent",p.name);save();window.open(`https://wa.me/${waNum(p.phone)}?text=${encodeURIComponent(placeMsg(p,d))}`,"_blank");return false;}
+    case"prePlEdit":if(!API.isOwner())return false;ui.sheet={type:"place",id:id||""};return;
+    case"prePlHere":{if(!navigator.geolocation){toast("This phone can't share location",true);return false;}
+      navigator.geolocation.getCurrentPosition(pos=>{const i=document.getElementById("plLL");if(i)i.value=`${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;toast("Location added");},()=>toast("Couldn't get your location. Allow location for this app.",true),{enableHighAccuracy:true,timeout:15000});return false;}
+    case"prePlMap":{const ll=parseLL(val("plLL"));if(!ll){toast("Paste the latitude, longitude first",true);return false;}window.open(`https://www.google.com/maps?q=${ll[0]},${ll[1]}`,"_blank");return false;}
+    case"prePlSave":{if(!API.isOwner())return false;const nm=val("plN").trim(),ad=val("plA").trim(),ll=parseLL(val("plLL")),ph=val("plP").trim();
+      const bad=!nm?"Please enter a name.":ad.length<5?"Please enter the address.":!ll?"Please add the map point (latitude, longitude in Malaysia).":ph.replace(/\D/g,"").length<9?"Please enter the contact's phone number.":"";
+      if(bad){const sl=document.getElementById("plL");ui.sheet.draft={name:nm,dir:val("plD"),loc:sl?sl.value:"hq",address:ad,ll:val("plLL"),contact:val("plC"),phone:ph,item:val("plI"),note:val("plR")};ui.sheet.error=bad;return;}
+      const list=PLACES().slice(),pid=id||("pl"+uid()),old=placeOf(pid)||{},sel=document.getElementById("plL");
+      const p={...old,id:pid,name:nm.slice(0,60),dir:val("plD")==="from"?"from":"to",loc:sel?sel.value:(old.loc||"hq"),address:ad.slice(0,300),lat:ll[0],lng:ll[1],
+        contact:val("plC").trim().slice(0,60),phone:ph.slice(0,20),item:val("plI").trim().slice(0,200),note:val("plR").trim().slice(0,300)};
+      const i=list.findIndex(x=>x.id===pid);if(i>=0)list[i]=p;else list.push(p);
+      DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{places:list});API.log(i>=0?"Lalamove place edited":"Lalamove place added",nm);save();ui.sheet=null;toast("Saved");return;}
+    case"prePlDel":{if(!API.isOwner())return false;const p=placeOf(id);if(!p||!confirm(`Remove ${p.name}?`))return false;
+      DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{places:PLACES().filter(x=>x.id!==id)});API.log("Lalamove place removed",p.name);save();ui.sheet=null;toast("Removed");return;}
+  }
+  return null;}

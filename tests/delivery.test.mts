@@ -5,7 +5,10 @@ import { handle, customerFee, pickupAt, e164, slotMs, type Deps, type Delivery }
 const S = { mode: 'lalamove', buffer: 500, roundTo: 100, minFee: 800, absorb: 500, service: 'MOTORCYCLE', lead: 45, maxKm: 40,
   pickupLat: 3.0068, pickupLng: 101.5987, pickupAddress: 'HQ',
   outlets: [{ id: 'hq', name: 'HQ Saujana Puchong', address: 'HQ', lat: 3.0068, lng: 101.5987, phone: '', from: '' },
-    { id: 'cm', name: 'Kiosk KW07, Central Market', address: 'Santa Grand Classic Hotel, Lebuh Pudu', lat: 3.14605, lng: 101.6958, phone: '011-2222 3333', from: '1:00 PM' }] };
+    { id: 'cm', name: 'Kiosk KW07, Central Market', address: 'Santa Grand Classic Hotel, Lebuh Pudu', lat: 3.14605, lng: 101.6958, phone: '011-2222 3333', from: '1:00 PM' }],
+  places: [{ id: 'dd', name: 'DD', address: 'DD Cafe, Jalan Kenari, Puchong', lat: 3.03, lng: 101.62, contact: 'Kak Dee', phone: '017-555 6666', note: 'Pass to cashier', dir: 'to' as const, item: '10 packs tauhu' },
+    { id: 'ayam', name: 'Ayam supplier', address: 'Pasar Borong Selangor, Seri Kembangan', lat: 3.02, lng: 101.70, phone: '013-777 8888', dir: 'from' as const },
+    { id: 'kk', name: 'Kuekas', address: '', lat: 0, lng: 0, phone: '' }] };
 let NOW = Date.parse('2026-12-07T01:00:00Z'); // 9:00 AM Malaysia
 
 function setup(over: Partial<{ price: string; lmReady: boolean; role: string; status: number }> = {}) {
@@ -179,4 +182,44 @@ await t('Central Market outlet: quote + booking pick up at Santa Grand, sender =
   assert.equal(qb.body.data.stops[0].address, 'Santa Grand Classic Hotel, Lebuh Pudu');
 });
 
+await t('book_place: staff sees the price first, then books HQ -> DD with contact, items and note', async () => {
+  const x = setup({ price: '14.50' });
+  await rejects(handle(x.deps, x.req(false), { action: 'book_place', place_id: 'dd' }), /log in/);
+  const r: any = await handle(x.deps, x.req(), { action: 'book_place', place_id: 'dd' });
+  assert.equal(r.need_confirm, true); assert.equal(r.price, 1450); assert.equal(r.dir, 'to');
+  assert.equal(x.calls.filter((c) => c.path === '/v3/orders').length, 0);
+  assert.equal(x.calls[0].body.data.scheduleAt, undefined); // rider now
+  assert.equal(x.calls[0].body.data.stops[0].address, 'HQ');
+  // price went up since staff saw it -> ask again
+  x.setPrice('16.00');
+  const r1: any = await handle(x.deps, x.req(), { action: 'book_place', place_id: 'dd', confirm: true, max: 1450 });
+  assert.equal(r1.need_confirm, true); assert.equal(r1.price, 1600);
+  const r2: any = await handle(x.deps, x.req(), { action: 'book_place', place_id: 'dd', confirm: true, max: 1600, item: '12 packs tauhu' });
+  assert.equal(r2.delivery.lm_order_id, 'LM1'); assert.match(r2.delivery.order_id, /^place:dd:/);
+  assert.equal(r2.delivery.meta.name, 'DD'); assert.equal(r2.delivery.booked_by, 'Kak Yah');
+  const o = x.calls.find((c) => c.path === '/v3/orders')!;
+  assert.deepEqual(o.body.data.sender, { stopId: 'S1', name: 'Aunty Tauhu Enterprise', phone: '+60193111128' });
+  assert.equal(o.body.data.recipients[0].name, 'Kak Dee'); assert.equal(o.body.data.recipients[0].phone, '+60175556666');
+  assert.match(o.body.data.recipients[0].remarks, /to DD[\s\S]*12 packs tauhu[\s\S]*Pass to cashier/);
+  // refresh / cancel work on the place booking too
+  const id = r2.delivery.order_id;
+  const r3: any = await handle(x.deps, x.req(), { action: 'refresh', order_id: id });
+  assert.equal(r3.delivery.status, 'ON_GOING'); assert.equal(r3.delivery.meta.name, 'DD');
+});
+await t('book_place: collect from supplier (pickup there, drop at HQ); missing pin/phone refused', async () => {
+  const x = setup({ price: '20.00' });
+  const r: any = await handle(x.deps, x.req(), { action: 'book_place', place_id: 'ayam', confirm: true, max: 2000 });
+  const q = x.calls.find((c) => c.path === '/v3/quotations')!;
+  assert.equal(q.body.data.stops[0].address, 'Pasar Borong Selangor, Seri Kembangan'); assert.equal(q.body.data.stops[1].address, 'HQ');
+  const o = x.calls.find((c) => c.path === '/v3/orders')!;
+  assert.equal(o.body.data.sender.phone, '+60137778888'); assert.equal(o.body.data.recipients[0].phone, '+60193111128');
+  assert.equal(r.delivery.meta.dir, 'from');
+  await rejects(handle(x.deps, x.req(), { action: 'book_place', place_id: 'kk' }), /no map pin/);
+  await rejects(handle(x.deps, x.req(), { action: 'book_place', place_id: 'nope' }), /not saved/);
+  // from Central Market kiosk
+  const y = setup();
+  await handle(y.deps, y.req(), { action: 'book_place', place_id: 'dd', loc: 'cm', confirm: true, max: 5000 });
+  const o2 = y.calls.find((c) => c.path === '/v3/orders')!;
+  assert.match(o2.body.data.sender.name, /Central Market/); assert.equal(o2.body.data.sender.phone, '+60112222333' + '3');
+});
 console.log(`\n${n} tests passed`);

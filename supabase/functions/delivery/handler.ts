@@ -4,6 +4,7 @@
 //   quote        public  map pin + date/time -> customer delivery charge (saves a quote)
 //   track        public  order no + key -> refresh the Lalamove status for the tracking page
 //   book         staff   book the rider for a paid delivery order (one tap on the day)
+//   book_place   staff   book a rider now to / from a saved place (vendor DD, Kuekas, ayam supplier…); asks to confirm the price first
 //   refresh      staff   get the latest rider/status from Lalamove
 //   cancel       staff   cancel while Lalamove is still finding a rider
 //   priority     staff   add a priority fee (tip) so a rider accepts faster
@@ -15,7 +16,10 @@ export type Settings = {
   mode: string; buffer: number; roundTo: number; minFee: number; absorb: number; service: string;
   lead: number; maxKm: number; pickupLat: number; pickupLng: number; pickupAddress: string;
   outlets?: Outlet[];
+  places?: Place[];
 };
+/** A saved Lalamove place (vendor or supplier). dir 'to' = send from our outlet to the place; 'from' = collect from the place to our outlet. */
+export type Place = { id: string; name: string; address: string; lat: number; lng: number; contact?: string; phone?: string; note?: string; dir?: 'to' | 'from'; loc?: string; item?: string };
 /** A shop the rider picks up from (HQ, Central Market kiosk). from = earliest time slot, e.g. "1:00 PM". */
 export type Outlet = { id: string; name: string; address: string; lat: number; lng: number; phone?: string; from?: string; maps?: string };
 export function outletOf(s: Settings, id?: string | null): Outlet {
@@ -27,7 +31,7 @@ export function outletOf(s: Settings, id?: string | null): Outlet {
 export type Delivery = {
   order_id: string; lm_order_id?: string | null; status?: string | null; share_link?: string | null; price?: number | null;
   priority_fee?: number; driver?: Record<string, unknown> | null; booked_by?: string | null; booked_at?: string | null;
-  updated_at?: string; log?: unknown[];
+  updated_at?: string; log?: unknown[]; meta?: Record<string, unknown> | null;
 };
 export type Deps = {
   lm: (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
@@ -244,6 +248,50 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
       updated_at: new Date(deps.now()).toISOString(),
     });
     logPush(d, `Booked Lalamove RM${rmStr(q.price)}${at ? ` · pickup ${new Date(at).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur' })}` : ' · now'} (customer paid RM${rmStr(charged)})`, u.name, deps.now());
+    await deps.db.saveDelivery(d);
+    return { delivery: d };
+  }
+
+  if (a === 'book_place') {
+    const u = await staff(deps, req);
+    needLm(deps);
+    const s = await deps.db.settings();
+    const pl = (Array.isArray(s.places) ? s.places : []).find((x) => x && x.id === String(body.place_id ?? ''));
+    if (!pl) throw new Fail('This place is not saved. Ask the owner to add it.', 404);
+    const lat = Number(pl.lat), lng = Number(pl.lng);
+    if (!(lat > 0.8 && lat < 7.5 && lng > 99.5 && lng < 119.5)) throw new Fail(`${pl.name} has no map pin yet. Ask the owner to set the address on the map.`);
+    if (String(pl.address || '').trim().length < 5) throw new Fail(`${pl.name} has no address yet.`);
+    const out = outletOf(s, String(body.loc || pl.loc || 'hq'));
+    const dir = pl.dir === 'from' ? 'from' : 'to';
+    const placeStop = { id: '', name: String(pl.contact || pl.name), phone: String(pl.phone || ''), address: String(pl.address), lat, lng };
+    const biz = await deps.db.business();
+    const ourStop = { id: '', name: `${biz.name || 'Aunty Tauhu'}${out.id !== 'hq' ? ` (${out.name})` : ''}`, phone: String(out.phone || biz.phone || '0193111128'), address: out.address, lat: out.lat, lng: out.lng };
+    const [A, B] = dir === 'to' ? [ourStop, placeStop] : [placeStop, ourStop];
+    if (!A.phone.replace(/\D/g, '') || !B.phone.replace(/\D/g, '')) throw new Fail(`Add ${pl.name}'s phone number first (owner: Vendors → Lalamove places).`);
+    const q = await quoteLm(deps, s, { ...out, id: out.id, address: A.address, lat: A.lat, lng: A.lng }, B.lat, B.lng, B.address, null);
+    const limit = Math.round(Number(body.max ?? -1));
+    if (!body.confirm || !(limit >= q.price)) return { need_confirm: true, price: q.price, place: pl.name, dir, from: dir === 'to' ? out.name : pl.name };
+    const note = String(body.note ?? pl.note ?? '').trim().slice(0, 300);
+    const item = String(body.item ?? pl.item ?? '').trim().slice(0, 200);
+    const remarks = [`Aunty Tauhu${dir === 'to' ? ` to ${pl.name}` : ` from ${pl.name}`}`, item ? `Items: ${item}` : '', note ? `Note: ${note}` : ''].filter(Boolean).join('\n').slice(0, 1000);
+    const r = await deps.lm('POST', '/v3/orders', {
+      data: {
+        quotationId: q.quotationId,
+        sender: { stopId: q.stops[0].stopId, name: A.name.slice(0, 60), phone: e164(A.phone) },
+        recipients: [{ stopId: q.stops[1].stopId, name: B.name.slice(0, 60), phone: e164(B.phone), remarks }],
+        isPODEnabled: false,
+        metadata: { place: String(pl.name).slice(0, 60) },
+      },
+    });
+    if (r.status >= 300 || !r.json?.data?.orderId) throw new Fail(lmError(r.json, "Couldn't book Lalamove. Please try again or book in the Lalamove app."), 502);
+    const lo = r.json.data;
+    const now = deps.now();
+    const d: Delivery = {
+      order_id: `place:${pl.id}:${now}`, lm_order_id: String(lo.orderId), status: lo.status || 'ASSIGNING_DRIVER', share_link: lo.shareLink || null,
+      price: q.price, priority_fee: 0, driver: null, booked_by: u.name, booked_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString(), log: [],
+      meta: { kind: 'place', place: pl.id, name: pl.name, dir, loc: out.id, outlet: out.name, item, note, phone: pl.phone || '' },
+    };
+    logPush(d, `Booked Lalamove RM${rmStr(q.price)} · ${dir === 'to' ? `${out.name} → ${pl.name}` : `${pl.name} → ${out.name}`}`, u.name, now);
     await deps.db.saveDelivery(d);
     return { delivery: d };
   }

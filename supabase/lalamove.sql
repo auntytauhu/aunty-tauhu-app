@@ -194,3 +194,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.order_track(text, text) from public;
 grant execute on function public.order_track(text, text) to anon, authenticated;
+
+-- Lalamove to vendors / suppliers (book_place in the delivery function).
+-- Places are saved by the owner in kv 'delivery'.places; bookings go into deliveries with order_id 'place:<id>:<ms>'.
+alter table public.deliveries add column if not exists meta jsonb;  -- {kind:'place', place, name, dir, loc, outlet, item, note, phone}
