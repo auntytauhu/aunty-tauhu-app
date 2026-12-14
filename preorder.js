@@ -260,10 +260,16 @@ function placeSheet(s,err){const p=s.draft||(s.id?placeOf(s.id)||{}:{dir:"to",lo
   <div class="field"><label>Name</label><input id="plN" value="${esc(p.name||"")}" placeholder="e.g. DD, Kuekas, Ayam supplier" list="plVend"><datalist id="plVend">${vs.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>
   <div class="field"><label>Rider goes</label><select id="plD"><option value="to" ${p.dir!=="from"?"selected":""}>From our shop → to this place (send food)</option><option value="from" ${p.dir==="from"?"selected":""}>From this place → to our shop (collect, e.g. ayam)</option></select></div>
   ${outs.length>1?`<div class="field"><label>Our shop (usual)</label><select id="plL">${outs.map(o=>`<option value="${esc(o.id)}" ${(p.loc||"hq")===o.id?"selected":""}>${esc(o.name)}</option>`).join("")}</select></div>`:""}
-  <div class="field"><label>Address</label><textarea id="plA" rows="2" placeholder="Full address">${esc(p.address||"")}</textarea></div>
-  <div class="field"><label>Map point (latitude, longitude)</label><input id="plLL" inputmode="decimal" placeholder="e.g. 3.03512, 101.62188" value="${esc(p.ll!=null?p.ll:p.lat&&p.lng?`${p.lat}, ${p.lng}`:"")}">
-   <div class="hint">Google Maps: press and hold on the place, copy the numbers at the top, paste here. Or stand at the place and tap below.</div>
-   <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm sec" data-a="prePlHere">📍 Use my location now</button><button class="btn sm sec" data-a="prePlMap">Check on Google Maps</button></div></div>
+  <div class="field"><label>Find the place</label>
+   <div class="row" style="gap:6px"><input id="plQ" style="flex:1" placeholder="Shop name or area, e.g. Kuekas Puchong" enterkeyhint="search" onkeydown="if(event.key==='Enter'){event.preventDefault();plFind();}"><button class="btn sm" data-a="prePlFind">Search</button></div>
+   <div class="plres" id="plRes"></div>
+   <div id="plMap" style="margin-top:8px;min-height:60px"></div>
+   <div class="hint" id="plPinNote">${p.lat||p.ll?"📍 Pin set. Drag the pin or tap the map to move it.":"Search, then tap the right result. Drag the pin onto the shop if it's a bit off."}</div>
+   <button class="btn sm sec" style="margin-top:6px" data-a="prePlHere">📍 I'm at the place now: use my location</button></div>
+  <div class="field"><label>Address (for the rider)</label><textarea id="plA" rows="2" placeholder="Filled in when you pick a result. You can edit it.">${esc(p.address||"")}</textarea></div>
+  <details style="margin:-4px 0 12px"><summary class="muted" style="font-size:13px">Map point numbers</summary>
+   <input id="plLL" inputmode="decimal" style="margin-top:6px" placeholder="e.g. 3.03512, 101.62188" value="${esc(p.ll!=null?p.ll:p.lat&&p.lng?`${p.lat}, ${p.lng}`:"")}" oninput="const l=parseLL(this.value);if(l)plSetLL(l[0],l[1],true,true)">
+   <button class="btn sm sec" style="margin-top:6px" data-a="prePlMap">Check on Google Maps</button></details>
   <div class="grid2"><div class="field"><label>Contact name</label><input id="plC" value="${esc(p.contact||"")}" placeholder="Who receives"></div>
    <div class="field"><label>Phone</label><input id="plP" inputmode="tel" value="${esc(p.phone||"")}" placeholder="012-345 6789"></div></div>
   <div class="field"><label>Usual items (optional)</label><input id="plI" value="${esc(p.item||"")}" placeholder="e.g. 10 packs tauhu"></div>
@@ -300,9 +306,12 @@ function placeClick(a,id){
     case"prePlCancel":plDo("cancel",id);return false;
     case"prePlWa":{const d=(DB.dlv||[]).find(x=>x.order_id===id),p=d&&placeOf((d.meta||{}).place||String(id).split(":")[1]);if(!d||!p)return false;
       API.log("Lalamove link sent",p.name);save();window.open(`https://wa.me/${waNum(p.phone)}?text=${encodeURIComponent(placeMsg(p,d))}`,"_blank");return false;}
-    case"prePlEdit":if(!API.isOwner())return false;ui.sheet={type:"place",id:id||""};return;
+    case"prePlEdit":if(!API.isOwner())return false;PLRES=[];ui.sheet={type:"place",id:id||""};return;
     case"prePlHere":{if(!navigator.geolocation){toast("This phone can't share location",true);return false;}
-      navigator.geolocation.getCurrentPosition(pos=>{const i=document.getElementById("plLL");if(i)i.value=`${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;toast("Location added");},()=>toast("Couldn't get your location. Allow location for this app.",true),{enableHighAccuracy:true,timeout:15000});return false;}
+      navigator.geolocation.getCurrentPosition(pos=>{plSetLL(pos.coords.latitude,pos.coords.longitude,true);toast("Location added");},()=>toast("Couldn't get your location. Allow location for this app.",true),{enableHighAccuracy:true,timeout:15000});return false;}
+    case"prePlFind":plFind();return false;
+    case"prePlPick":{const x=(PLRES||[])[+id];if(!x)return false;plSetLL(x.lat,x.lng,true);const a=document.getElementById("plA");if(a)a.value=x.label;
+      const n=document.getElementById("plN");if(n&&!n.value.trim())n.value=x.title.slice(0,60);const b=document.getElementById("plRes");if(b)b.innerHTML="";toast("Place set. Check the pin on the map.");return false;}
     case"prePlMap":{const ll=parseLL(val("plLL"));if(!ll){toast("Paste the latitude, longitude first",true);return false;}window.open(`https://www.google.com/maps?q=${ll[0]},${ll[1]}`,"_blank");return false;}
     case"prePlSave":{if(!API.isOwner())return false;const nm=val("plN").trim(),ad=val("plA").trim(),ll=parseLL(val("plLL")),ph=val("plP").trim();
       const bad=!nm?"Please enter a name.":ad.length<5?"Please enter the address.":!ll?"Please add the map point (latitude, longitude in Malaysia).":ph.replace(/\D/g,"").length<9?"Please enter the contact's phone number.":"";
@@ -316,3 +325,42 @@ function placeClick(a,id){
       DB.delivery=Object.assign({...DELIVERY_DEFAULTS},DB.delivery,{places:PLACES().filter(x=>x.id!==id)});API.log("Lalamove place removed",p.name);save();ui.sheet=null;toast("Removed");return;}
   }
   return null;}
+
+/* place finder, like the Lalamove app: search a name, tap a result, fine-tune the pin on the map */
+let PLMAP=null,PLPIN=null,PLBOX=null,LEAF=null,PLRES=[];
+const LEAF_URL="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min";
+function needLeaflet(){if(window.L)return Promise.resolve();if(LEAF)return LEAF;
+  LEAF=new Promise((ok,no)=>{const c=document.createElement("link");c.rel="stylesheet";c.href=LEAF_URL+".css";document.head.appendChild(c);
+    const s=document.createElement("script");s.src=LEAF_URL+".js";s.onload=ok;s.onerror=()=>{LEAF=null;no(new Error("map"));};document.head.appendChild(s);});return LEAF;}
+function plSetLL(la,lg,fly,keepField){if(!keepField){const i=document.getElementById("plLL");if(i)i.value=`${(+la).toFixed(6)}, ${(+lg).toFixed(6)}`;}
+  const n=document.getElementById("plPinNote");if(n)n.textContent="📍 Pin set. Drag the pin or tap the map to move it.";
+  if(!PLMAP||!window.L)return;
+  if(!PLPIN){PLPIN=L.marker([la,lg],{draggable:true}).addTo(PLMAP);PLPIN.on("dragend",()=>{const p=PLPIN.getLatLng();plSetLL(p.lat,p.lng,false);});}else PLPIN.setLatLng([la,lg]);
+  if(fly)PLMAP.setView([la,lg],17);}
+async function mountPlaceMap(){const slot=document.getElementById("plMap");if(!slot)return;
+  if(PLRES.length){const b=document.getElementById("plRes");if(b&&!b.innerHTML)b.innerHTML=plResHtml();}
+  try{await needLeaflet();}catch(e){slot.innerHTML=`<div class="muted" style="padding:8px 2px">The map couldn't load. Search still works.</div>`;return;}
+  const sl=document.getElementById("plMap");if(!sl)return;
+  if(!PLBOX){PLBOX=document.createElement("div");PLBOX.style.cssText="height:230px;border-radius:12px;overflow:hidden;border:1px solid var(--b200)";}
+  sl.innerHTML="";sl.appendChild(PLBOX);
+  const ll=parseLL(val("plLL")),d=DB.delivery||{},c=ll||[d.pickupLat||3.0068,d.pickupLng||101.5987];
+  if(!PLMAP){PLMAP=L.map(PLBOX,{zoomControl:true}).setView(c,ll?17:12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(PLMAP);
+    PLMAP.on("click",e=>plSetLL(e.latlng.lat,e.latlng.lng,false));}
+  else PLMAP.setView(c,ll?17:12);
+  if(PLPIN){PLPIN.remove();PLPIN=null;}if(ll)plSetLL(ll[0],ll[1],false,true);
+  setTimeout(()=>{try{PLMAP.invalidateSize();}catch(e){}},60);}
+const plResHtml=()=>PLRES.map((x,i)=>`<button class="plr" data-a="prePlPick" data-id="${i}"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></button>`).join("");
+async function plFind(){const q=val("plQ").trim(),box=document.getElementById("plRes");if(!box)return;
+  if(q.length<3){toast("Type the shop name or area",true);return;}
+  box.innerHTML=`<div class="muted" style="padding:10px">Searching…</div>`;
+  const d=DB.delivery||{},la=d.pickupLat||3.0068,lo=d.pickupLng||101.5987;let R=[];
+  try{const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=${la}&lon=${lo}`);const j=await r.json();
+    R=(j.features||[]).filter(f=>f&&f.properties&&f.properties.countrycode==="MY"&&f.geometry).map(f=>{const p=f.properties,st=[p.housenumber,p.street].filter(Boolean).join(" ");
+      const title=p.name||st||p.city||"";const sub=[...new Set([p.name?st:"",p.district||p.locality,p.city,p.postcode,p.state].filter(Boolean))].filter(x=>x!==title).join(", ");
+      return{title,sub,label:[title,sub].filter(Boolean).join(", "),lat:+f.geometry.coordinates[1],lng:+f.geometry.coordinates[0]};}).filter(x=>x.title);}catch(e){}
+  if(!R.length){try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=my&q=${encodeURIComponent(q)}`,{headers:{"Accept-Language":"en"}});const j=await r.json();
+    R=(j||[]).map(x=>{const parts=String(x.display_name||"").split(", ");return{title:parts[0],sub:parts.slice(1).filter(p=>p!=="Malaysia").join(", "),label:parts.filter(p=>p!=="Malaysia").join(", "),lat:+x.lat,lng:+x.lon};});}catch(e){}}
+  PLRES=R.slice(0,8);
+  const b=document.getElementById("plRes");if(!b)return;
+  b.innerHTML=PLRES.length?plResHtml():`<div class="note" style="margin:0">Not found. Try the area name (e.g. "Bandar Puteri Puchong"), then drag the pin onto the shop.</div>`;}

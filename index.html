@@ -26,6 +26,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 input,select,textarea{font-size:max(16px,1em)} /* iPhone zooms in on boxes with smaller text */
 html,body{margin:0;background:var(--b50);color:#0e1726;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.plr{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--b200);padding:10px 12px;font:inherit;color:var(--navy)}.plr:last-child{border-bottom:0}.plr b{display:block;font-size:14.5px}.plr small{display:block;color:#6b6f78;font-size:12.5px;margin-top:1px}.plr:active{background:var(--b100)}
+.plres{border:1px solid var(--b200);border-radius:12px;overflow:hidden;margin-top:8px;max-height:280px;overflow-y:auto}.plres:empty{display:none}
 .bgrp{padding:9px 14px 5px;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--brown);background:var(--b50)}
 .app{max-width:720px;margin:0 auto;min-height:100vh;padding-bottom:calc(24px + var(--sb))}
 .hback{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--b300);background:#fff;color:var(--blue);display:flex;align-items:center;justify-content:center;padding:0}.hback svg{width:22px;height:22px}
@@ -840,6 +842,7 @@ function render(){
    ${Sync.online?"":`<div class="offbar">No connection. Your changes are saved on this phone and will be sent automatically.</div>`}
    <main>${body}</main></div>${ui.sheet?sheetView():""}`;
   if(scroll&&$(".sheet"))$(".sheet").scrollTop=scroll;
+  if(ui.sheet&&ui.sheet.type==="place"&&typeof mountPlaceMap==="function")mountPlaceMap();
 }
 function loginView(){const setup=Auth.mode==="setup";
   return`<div class="login"><div class="hero"><img src="${LOGO_PNG}" alt="Aunty Tauhu"><div class="muted">${setup?"First-time setup: create the owner account":"Booths, vendors & customer orders"}</div></div>
