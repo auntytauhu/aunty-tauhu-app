@@ -26,6 +26,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 input,select,textarea{font-size:max(16px,1em)} /* iPhone zooms in on boxes with smaller text */
 html,body{margin:0;background:var(--b50);color:#0e1726;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.bgrp{padding:9px 14px 5px;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--brown);background:var(--b50)}
 .app{max-width:720px;margin:0 auto;min-height:100vh;padding-bottom:calc(24px + var(--sb))}
 .hback{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--b300);background:#fff;color:var(--blue);display:flex;align-items:center;justify-content:center;padding:0}.hback svg{width:22px;height:22px}
 .htitle{flex:1;min-width:0;font-size:18px;font-weight:800;color:var(--navy);line-height:1.15}.htitle small{display:block;font-size:11px;font-weight:500;color:#6b6f78}
@@ -855,6 +856,10 @@ function todayView(){
   const d=ui.date,money=API.seesMoney();
   const rows=API.activeBooths().map(b=>({b,e:API.entry(d,b.id)}));
   DB.entries.filter(e=>e.date===d&&!API.booth(e.boothId).active).forEach(e=>rows.push({b:API.booth(e.boothId),e}));
+  /* booths used this week go to the top: first those with stock on this day, then those used in the 7 days before (latest first), then the rest */
+  const wk=addDays(d,-7),lastUse={};DB.entries.forEach(e=>{if(e.date<d&&e.date>=wk&&(!lastUse[e.boothId]||e.date>lastUse[e.boothId]))lastUse[e.boothId]=e.date;});
+  const grp=r=>r.e?0:lastUse[r.b.id]?1:2;
+  rows.forEach((r,i)=>r.i=i);rows.sort((x,y)=>grp(x)-grp(y)||(grp(x)===1?String(lastUse[y.b.id]).localeCompare(String(lastUse[x.b.id])):0)||x.i-y.i);
   let sentT=0,sentP=0,soldT=0,soldP=0,promo=0,gross=0,bwa=0,net=0,done=0,sentN=0;
   rows.forEach(({e})=>{if(!e)return;sentN++;sentT+=e.sentT;sentP+=e.sentP;const c=calc(e);if(c.done){done++;soldT+=c.soldT;soldP+=c.soldP;promo+=c.promoQty;gross+=c.gross;bwa+=c.bwa;net+=c.net;}});
   const ords=DB.orders.filter(o=>o.date===d&&o.status!=="cancelled");
@@ -867,16 +872,15 @@ function todayView(){
   </div>
   ${salesDayCard(d)}
   ${ords.length?`<button class="card row" style="width:100%;text-align:left;margin-top:12px" data-a="tab" data-id="orders"><div class="grow"><b>${ords.length} customer order${ords.length>1?"s":""} for this day</b><div class="muted">${ords.map(o=>esc(o.customer)+(o.pending||(o.channel==="direct"&&!o.paid)?" (not paid)":"")).join(", ")}</div></div><span class="muted">›</span></button>`:""}
-  <div class="row between"><h3>Booths (${rows.length})</h3><div class="row" style="gap:6px">${API.isOwner()?`<button class="btn sm ghost" data-a="toVendors">Vendors ↓</button>`:""}<button class="btn sm sec" data-a="boothEdit" data-id="">+ Add booth</button></div></div>
+  <div class="row between"><h3>Booths (${rows.length})</h3><button class="btn sm sec" data-a="boothEdit" data-id="">+ Add booth</button></div>
   ${rows.length>5?`<input class="search" type="search" placeholder="Search booth" data-filter="boothList" autocomplete="off">`:""}
-  <div class="card list" id="boothList">${rows.map(({b,e})=>{const c=e?calc(e):null;
+  <div class="card list" id="boothList">${rows.map(({b,e},i)=>{const c=e?calc(e):null,g=grp(rows[i]),hd=i===0||grp(rows[i-1])!==g?`<div class="bgrp" data-name="">${["Stock sent this day","Used this week","Other booths"][g]}</div>`:"";
     const st=!e?`<span class="badge b-navy">Not sent</span>`:c.done?`<span class="badge b-green">Done</span>`:`<span class="badge b-amber">Waiting leftover</span>`;
-    return`<button class="item" data-a="booth" data-id="${b.id}" data-name="${esc(b.name.toLowerCase())}"><div class="grow"><b>${esc(b.name)}</b> ${st}${e&&e.promos.length?` <span class="badge b-sand">Promo</span>`:""}
-      <div class="muted">${!e?`Tap to record stock sent`:`Sent ${e.sentT} tauhu, ${e.sentP} popia`+(c.done?` · Sold ${c.soldT} / ${c.soldP}`:"")}</div></div>
+    return`${hd}<button class="item" data-a="booth" data-id="${b.id}" data-name="${esc(b.name.toLowerCase())}"><div class="grow"><b>${esc(b.name)}</b> ${st}${e&&e.promos.length?` <span class="badge b-sand">Promo</span>`:""}
+      <div class="muted">${!e?(lastUse[b.id]?`Last sent ${dayName(lastUse[b.id]).slice(0,3)}, ${fmtD(lastUse[b.id])} · tap to record`:`Tap to record stock sent`):`Sent ${e.sentT} tauhu, ${e.sentP} popia`+(c.done?` · Sold ${c.soldT} / ${c.soldP}`:"")}</div></div>
       <div class="right">${c&&c.done&&money?`<b>${RM(c.net)}</b><div class="muted">gross ${RM(c.gross)}</div>`:`<span class="muted">›</span>`}</div></button>`;}).join("")}<div class="empty" data-none style="display:none">No booth matches.</div></div>
   ${(()=>{const ina=DB.booths.filter(b=>!b.active&&!API.entry(d,b.id));return ina.length?`<h3>Inactive booths (${ina.length})</h3><div class="card list">${ina.map(b=>`<button class="item" data-a="boothEdit" data-id="${b.id}"><div class="grow"><b>${esc(b.name)}</b> <span class="badge b-navy">Inactive</span><div class="muted">Tap to rename or turn back on</div></div><span class="muted">›</span></button>`).join("")}</div>`:"";})()}
-  <p class="muted">Tap a booth to record stock sent (morning) and leftover (night). Tap <b>Edit booth</b> inside to change its name or usual stock.</p>
-  ${API.isOwner()?vendorsSection(d):""}`;
+  <p class="muted">Tap a booth to record stock sent (morning) and leftover (night). Booths with stock this day and booths used this week stay on top. Tap <b>Edit booth</b> inside to change its name or usual stock.</p>`;
 }
 
 /* ----- VENDORS (owner) ----- */
