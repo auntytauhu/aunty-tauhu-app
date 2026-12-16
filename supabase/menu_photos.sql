@@ -12,3 +12,4 @@ create policy menu_photos_owner_update on storage.objects for update to authenti
   using (bucket_id = 'menu-photos' and public.my_role() = 'owner') with check (bucket_id = 'menu-photos' and public.my_role() = 'owner');
 create policy menu_photos_owner_delete on storage.objects for delete to authenticated
   using (bucket_id = 'menu-photos' and public.my_role() = 'owner');
+-- owner can read menu-photos objects too (the upload API needs it)\ncreate policy menu_photos_owner_select on storage.objects for select to authenticated\n  using (bucket_id = 'menu-photos' and public.my_role() = 'owner');

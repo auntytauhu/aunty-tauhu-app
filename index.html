@@ -211,9 +211,9 @@ async function shrinkImg(file,max=900){const url=URL.createObjectURL(file);try{c
 async function menuPhoto(file){const s=ui.sheet;if(!file||!s)return;if(!/^image\//.test(file.type)){toast("Please choose a photo",true);return;}
   s.n=val("mN");s.p=val("mP");s.d=val("mD");s.c=val("mC");s.upl=true;render();
   try{const blob=await shrinkImg(file);if(!blob)throw new Error("shrink");const path=`${s.id||"new"}-${Date.now()}.jpg`;
-    const{error}=await Sync.sb.storage.from("menu-photos").upload(path,blob,{contentType:"image/jpeg",upsert:true,cacheControl:"31536000"});if(error)throw error;
+    const{error}=await Sync.sb.storage.from("menu-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false,cacheControl:"31536000"});if(error)throw error;
     s.img=Sync.sb.storage.from("menu-photos").getPublicUrl(path).data.publicUrl;toast("Photo ready. Tap Save.");}
-  catch(e){console.error(e);toast("Couldn't upload the photo. Check the internet and try again.",true);}
+  catch(e){console.error(e);const m=String(e&&e.message||"");toast(/row-level|security|policy|unauthor|403/i.test(m)?"Only the owner can upload menu photos. Please log out and log in again.":/fetch|network|load failed/i.test(m)||!navigator.onLine?"Couldn't upload the photo. Check the internet and try again.":`Couldn't upload the photo (${m.slice(0,80)||"error"}). Please try again.`,true);}
   finally{s.upl=false;if(ui.sheet===s)render();}}
 const FORM_URL=()=>location.origin+location.pathname.replace(/[^/]*$/,"")+"order.html";
 const itemsTotal=o=>o.items.reduce((a,i)=>a+i.qty*i.price,0);
