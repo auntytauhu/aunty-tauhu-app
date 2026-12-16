@@ -4,3 +4,4 @@
 -- order_form_info(): menu sorted by the position in settings.menuCats, then size, price; each item carries 'fill'.
 -- submit_order(): an item with fill=false must have no filling; fill=true must be Daging / Ayam / Veggie.
 -- (Both functions were patched in place with replace() on their definitions; see the migration.)
+-- Item order inside a category: menu.data.pos (1,2,3…), set in Settings → Arrange; order_form_info sorts by it after the category (migration "menu_item_order").

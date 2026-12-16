@@ -245,7 +245,8 @@ const menuFill=m=>m.fill!=null?!!m.fill:!/^add/i.test(m.cat||"");
 /* menu order: by category, then Small, Medium, Big, Frozen, then the rest (combos), then price */
 const sizeRank=n=>/small|kecil/i.test(n)?0:/medium|sederhana/i.test(n)?1:/big|large|besar/i.test(n)?2:/frozen|beku/i.test(n)?3:4;
 const catRank=c=>{const i=menuCats().indexOf(c);return i<0?99:i;};
-const menuSorted=()=>[...DB.menu].sort((a,b)=>catRank(a.cat)-catRank(b.cat)||sizeRank(a.name)-sizeRank(b.name)||a.price-b.price||a.name.localeCompare(b.name));
+const posOf=m=>m.pos==null?1000:m.pos;
+const menuSorted=()=>[...DB.menu].sort((a,b)=>catRank(a.cat)-catRank(b.cat)||posOf(a)-posOf(b)||sizeRank(a.name)-sizeRank(b.name)||a.price-b.price||a.name.localeCompare(b.name));
 /* app collection -> Supabase table (each table: id text, data jsonb, updated_at) */
 const COLL={booths:"booths",entries:"booth_entries",vendors:"vendors",ventries:"vendor_entries",menu:"menu",orders:"orders",...INV_COLL,...PAY_COLL,...EXP_COLL,audit:"audit"}; // activity log last: a log problem must never hold back real data
 const KV=["settings","business","delivery","loyalty"];
@@ -431,6 +432,8 @@ const API={
     if(id){const b=this.booth(id);this.log("Booth changed",`${b.name} → ${name}`);Object.assign(b,{name,defT:T,defP:P,active});}
     else{id="b"+uid();DB.booths.push({id,name,defT:T,defP:P,active:true});this.log("Booth added",name);}
     save();return ok(id);},
+  saveMenuOrder(lists){if(!this.isOwner())return fail("Owner only");
+    lists.forEach(L=>L.forEach((id,i)=>{const m=DB.menu.find(x=>x.id===id);if(m)m.pos=i+1;}));this.log("Menu order changed","");save();return ok();},
   saveMenuCats(rows){if(!this.isOwner())return fail("Owner only");
     const R=rows.map(r=>({o:r.o,n:String(r.n||"").trim().slice(0,30)})).filter(r=>r.n||r.o);
     if(R.some(r=>!r.n))return fail("A category has no name. Type a name or tap ✕ to remove it.");
@@ -1100,7 +1103,7 @@ function settingsView(){const s=DB.settings;
    <button class="btn block" data-a="saveSettings">Save</button></div>
   <div class="card switch"><div><b>Kitchen staff can see order prices</b><div class="muted">Kitchen staff see customer orders and stock (no purchase prices). When off, they see items and pack counts, not prices.</div></div><button class="${s.kitchenSeesMoney?"on":""}" data-a="toggleMoney" aria-label="Toggle"></button></div>
   <div class="note">Booths and vendors are now managed on their own pages: tap a booth or vendor, then <b>Edit</b>.</div>
-  <div class="row between"><h3>Customer order menu</h3><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="menuCats">Categories</button><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div></div>
+  <div class="row between"><h3>Customer order menu</h3><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="menuCats">Categories</button><button class="btn sm ghost" data-a="menuOrder">Arrange</button><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div></div>
   ${menuCats().map(c=>{const L=menuSorted().filter(m=>m.cat===c);return`<div class="muted" style="font-weight:800;margin:10px 2px 4px;text-transform:uppercase;font-size:12px;letter-spacing:.04em">${esc(c)} · ${L.length}</div>
    <div class="card list">${L.length?L.map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${menuFill(m)?"Daging / Ayam / Veggie":"No filling choice"}</div></div><b>${RM(m.price)}</b></button>`).join(""):`<div class="item muted">No items yet. Tap + Add item and pick ${esc(c)}.</div>`}</div>`;}).join("")}
   <h3>Activity log</h3><div class="card list">${DB.audit.slice(0,30).map(a=>`<div class="item"><div class="grow"><b>${esc(a.action)}</b><div class="muted">${esc(a.detail)}</div><div class="muted">${esc(a.by)} · ${new Date(a.at).toLocaleString("en-GB")}</div></div></div>`).join("")}</div>
@@ -1252,6 +1255,11 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     <div class="card switch"><div><b>Customer chooses filling</b><div class="muted">Daging / Ayam / Veggie. Turn off for drinks, sauces, add-ons or mixed packs.</div></div><button class="${s.fill?"on":""}" data-a="toggleFill"></button></div>
     ${s.id?`<div class="card switch"><div><b>Show on order menu</b><div class="muted">Existing orders keep their price.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveMenu" data-id="${s.id}">Save</button>`;}
+  else if(s.type==="menuOrder"){const C=menuCats();h=`<h2>Arrange menu</h2><p class="muted" style="margin-top:-6px">Use ↑ ↓ to move items. The order form shows them in this order. To move a whole category, use <b>Categories</b>.</p>${err}
+    ${s.lists.map((L,ci)=>L.length?`<div class="muted" style="font-weight:800;margin:12px 2px 4px;text-transform:uppercase;font-size:12px;letter-spacing:.04em">${esc(C[ci]||"")}</div><div class="card list">${L.map((id,i)=>{const m=DB.menu.find(x=>x.id===id);if(!m)return"";
+      return`<div class="item" style="gap:8px;${s.moved===id?"background:var(--b100)":""}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy" style="width:40px;height:40px">`:""}<div class="grow"><b style="font-size:14.5px">${esc(m.name)}</b>${m.active?"":` <span class="badge b-navy">Hidden</span>`}</div>
+       <button class="btn sm sec" data-a="mordUp" data-id="${ci}:${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm sec" data-a="mordDown" data-id="${ci}:${i}" ${i<L.length-1?"":"disabled"} aria-label="Move down">↓</button></div>`;}).join("")}</div>`:"").join("")}
+    <button class="btn block" style="margin-top:12px" data-a="saveMenuOrder">Save order</button>`;}
   else if(s.type==="menuCats"){h=`<h2>Menu categories</h2><p class="muted" style="margin-top:-6px">The order form shows the categories in this order. Rename here and the items move with it.</p>${err}
     ${s.rows.map((r,i)=>{const n=r.o?DB.menu.filter(m=>m.cat===r.o).length:0;return`<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="catN${i}" style="flex:1" value="${esc(r.n)}" placeholder="e.g. Tauhu Bergedil"><span class="muted" style="min-width:52px;font-size:12px">${n} item${n===1?"":"s"}</span>
      <button class="btn sm sec" data-a="catUp" data-id="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm sec" data-a="catDown" data-id="${i}" ${i<s.rows.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm ghost" data-a="catDel" data-id="${i}" aria-label="Remove">✕</button></div>`;}).join("")}
@@ -1376,6 +1384,9 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"boothEdit":return open({type:"boothEdit",id,active:id?API.booth(id).active:true,back:s&&s.type==="booth"});
     case"menuEdit":{const m=id?DB.menu.find(x=>x.id===id):null;return open({type:"menuEdit",id,active:m?m.active:true,img:m?(m.img||""):"",fill:m?menuFill(m):true});}
     case"toggleFill":s.fill=!s.fill;el.classList.toggle("on");return;
+    case"menuOrder":return open({type:"menuOrder",lists:menuCats().map(c=>menuSorted().filter(m=>m.cat===c).map(m=>m.id))});
+    case"mordUp":case"mordDown":{const[ci,i]=String(id).split(":").map(Number),L=s.lists[ci],j=a==="mordUp"?i-1:i+1;if(!L||j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];s.moved=L[j];break;}
+    case"saveMenuOrder":{const r=API.saveMenuOrder(s.lists);if(failed(r))return;ui.sheet=null;toast("Menu order saved");break;}
     case"menuCats":return open({type:"menuCats",rows:menuCats().map(c=>({o:c,n:c}))});
     case"catUp":case"catDown":case"catDel":case"catAdd":{catRead(s);const i=+id,R=s.rows;
       if(a==="catAdd")R.push({o:"",n:""});else if(a==="catDel"){if(R[i].o&&DB.menu.some(m=>m.cat===R[i].o)){toast("Move the items in this category first",true);return;}R.splice(i,1);}
