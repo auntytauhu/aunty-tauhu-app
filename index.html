@@ -828,9 +828,9 @@ function homeTiles(){const t=today(),pc=preCount();let rs=0;try{rs=Inv.restock()
   const liveSend=(DB.dlv||[]).filter(d=>String(d.order_id||"").startsWith("place:")&&["ASSIGNING_DRIVER","ON_GOING","PICKED_UP"].includes(d.status)).length;
   const tod=DB.orders.filter(o=>o.date===t&&o.status!=="cancelled"&&o.status!=="collected").length;
   const own=[["today","","Booths","Daily booth sales"],["vendors","","Vendors","DD, Kuekas · Lalamove",liveSend],["orders","","Orders",tod?`${tod} for today`:"BWA & customers"],["pre","","Pre-orders","Customer form",pc],
-    ["stock","restock","Restock list","What to buy",rs],["stock","simple","Stock","Daily stock & list"],["report","","Reports","Sales & PDF"],["exp","","Expenses","Purchases, tapak, booth"],["pay","","Payroll","Gaji, leave, payslips"],["settings","","Settings","Staff, menu, prices"]];
+    ["report","","Reports","Sales & PDF"],["exp","","Expenses","Purchases, tapak, booth"],["pay","","Payroll","Gaji, leave, payslips"],["settings","","Settings","Staff, menu, prices"]];
   const staff=[["pre","","Pre-orders","Customer form",pc],["orders","day","Today's orders",tod?`${tod} to do`:"Orders for today",tod],["orders","upcoming","Upcoming orders","Next days"],
-    ["stock","restock","Restock list","What to buy",rs],["stock","simple","Daily stock","Fill in what's left"],["send","","Lalamove to vendor","DD, Kuekas, supplier",liveSend],["more","","My account","PIN, log out"]];
+    ["send","","Lalamove to vendor","DD, Kuekas, supplier",liveSend],["more","","My account","PIN, log out"]];
   return API.isOwner()?own:staff;}
 function homeView(){const h=new Date().getHours(),g=h<12?"Good morning":h<18?"Good afternoon":"Good evening";
   return`<div class="homehi"><b>${g}, ${esc(API.me.name)}!</b><div>${dayName(today())}, ${fmtD(today())} · What do you want to do?</div></div>
