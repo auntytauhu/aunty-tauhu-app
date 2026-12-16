@@ -687,33 +687,31 @@ function bwaClaimPdf(from,to,list){
   pdfFoot(pdf,"Claim to BWA");return pdf.build();}
 /* Customer orders list for a date range (e.g. upcoming December orders) */
 function ordersList(from,to,ch){return DB.orders.filter(o=>o.date>=from&&o.date<=to&&o.status!=="cancelled"&&(ch==="all"||o.channel===ch)).sort((a,b)=>a.date.localeCompare(b.date)||tMin(a.time)-tMin(b.time)||(a.createdAt||0)-(b.createdAt||0));}
+/* short order codes for the export: qty + (P popia) + size s / M / L / F (frozen) + filling d / a / vege
+   e.g. 2sd = 2 small tauhu daging, 1PMa = 1 medium popia ayam. Combo A = 4s, Combo B = 2M 1s, Combo C = 4Ps.
+   Anything else keeps its name ("1 Kuah (per pack)"). Same codes in one order are added up. */
+const FILL_CODE={daging:"d",ayam:"a",veggie:"vege",vege:"vege",sayur:"vege"};
+function itemCodes(i){const raw=String(i.name||""),opt=String(i.opt||(raw.match(/ - (Daging|Ayam|Veggie)$/i)||[])[1]||""),base=raw.replace(/ - (Daging|Ayam|Veggie)$/i,""),q=+i.qty||0,f=FILL_CODE[opt.toLowerCase()]||"";
+  const n=base.toLowerCase(),pop=/popia/.test(n);
+  if(/combo\s*a\b/.test(n))return[[4*q,"s"+f]];
+  if(/combo\s*b\b/.test(n))return[[2*q,"M"+f],[1*q,"s"+f]];
+  if(/combo\s*c\b/.test(n))return[[4*q,"Ps"+f]];
+  if(/frozen|beku/.test(n))return[[q,(pop?"PF":"F")+f]];
+  if(/tauhu|popia/.test(n)&&!/mini|\d{3,}\s*pcs/.test(n)){const z=/small|kecil/.test(n)?"s":/medium|sederhana/.test(n)?"M":/big|large|besar/.test(n)?"L":"";if(z)return[[q,(pop?"P":"")+z+f]];}
+  return[[q," "+base+(opt?" - "+opt:"")]];}
+function orderCode(o){const m=new Map();(o.items||[]).forEach(i=>itemCodes(i).forEach(([q,c])=>m.set(c,(m.get(c)||0)+q)));return[...m].map(([c,q])=>q+c).join(", ");}
+const paidTxt=o=>o.paid?"Paid":"Not paid";
 function ordersPdf(from,to,ch){
-  const pdf=new Pdf(),M=pdf.M,W=pdf.W-2*M,money=API.seesMoney(),list=ordersList(from,to,ch),packs=o=>o.items.reduce((a,i)=>a+i.qty,0);
+  const pdf=new Pdf(),list=ordersList(from,to,ch);
   const chTxt=ch==="all"?"All customer orders (BWA + Aunty Tauhu)":CH[ch].long;
   pdfHead(pdf,"Customer Orders",chTxt,periodTxt(from,to),`Prepared ${new Date().toLocaleString("en-GB")}`);
-  const totP=list.reduce((a,o)=>a+packs(o),0),totA=list.reduce((a,o)=>a+orderTotal(o),0),days=[...new Set(list.map(o=>o.date))];
-  const n=money?3:2,bw=(W-6*(n-1))/n,box=(i,l,v,dark)=>{const x=M+i*(bw+6);pdf.rect(x,pdf.y,bw,46,dark?[21,33,58]:[245,239,227]);pdf.text(x+8,pdf.y+15,l,{size:7.5,color:dark?[200,208,224]:[107,111,120]});pdf.text(x+8,pdf.y+34,v,{size:14,bold:true,color:dark?[255,255,255]:[14,23,38]});};
-  box(0,"Orders",`${list.length} (${days.length} day${days.length===1?"":"s"})`);box(1,"Packs",String(totP),!money);if(money)box(2,"Total amount",RM(totA),true);pdf.y+=58;
-  if(!list.length){pdf.text(M,pdf.y+10,"No orders for these dates.",{size:10,color:[107,111,120]});pdfFoot(pdf,"Customer orders");return pdf.build();}
-  pdf.heading("1. Orders by date");
-  const cols=[{h:"Order / customer",w:money?.23:.27},{h:"Phone",w:.12},{h:"Item",w:money?.24:.29},{h:"Qty",w:.06,align:"right"},{h:"Collect / deliver",w:.12},{h:"Status",w:money?.12:.14}];
-  if(money)cols.push({h:"Amount",w:.11,align:"right"});
-  const rows=[],pad=a=>money?a:a.slice(0,6);
-  days.forEach(d=>{const l=list.filter(o=>o.date===d);
-    rows.push({cells:pad([`${dayName(d)}, ${fmtD(d)}`,"","","","","",""]),bold:true,fill:[236,226,207]});
-    l.forEach((o,k)=>{const st=o.pending?"Pending":ST_LABEL[o.status]+(money&&!o.paid?`, ${o.channel==="bwa"?"unclaimed":"unpaid"}`:""),how=(o.delivery?"Delivery":"Collect")+(o.time?" "+tShort(o.time):"")+(o.channel==="direct"&&o.loc&&o.loc!=="hq"?" CM":"");
-      const its=o.items.length?o.items:[{name:"-",qty:0,price:0}];
-      its.forEach((i,j)=>{rows.push({cells:pad([j?"":`${o.customer} (${o.no})`,j?"":(o.phone||"-"),i.name,i.qty,j?"":how,j?"":st,j?"":RM(orderTotal(o))]),fill:k%2?[251,248,242]:null});if(i.note)rows.push({span:true,text:`   - ${i.name}: ${i.note}`,indent:24,color:[92,65,48],fill:k%2?[251,248,242]:null});});
-      if(o.delivery&&o.delivery.address)rows.push({span:true,text:`Deliver to: ${o.delivery.address}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});
-      if(o.delivery&&o.delivery.note)rows.push({span:true,text:`Rider: ${o.delivery.note}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});
-      if(o.notes)rows.push({span:true,text:`Kitchen: ${o.notes}`,indent:12,color:[92,65,48],fill:k%2?[251,248,242]:null});});
-    rows.push({cells:pad([`   Day total: ${l.length} order${l.length===1?"":"s"}`,"","",l.reduce((a,o)=>a+packs(o),0),"","",RM(l.reduce((a,o)=>a+orderTotal(o),0))]),bold:true,fill:[245,239,227]});});
-  pdf.table(cols,rows,pad([`Total: ${list.length} orders`,"","",totP,"","",RM(totA)]));
-  pdf.heading("2. Items to prepare by date");
-  const prep=[];days.forEach(d=>{const m=new Map();list.filter(o=>o.date===d).forEach(o=>o.items.forEach(i=>m.set(i.name,(m.get(i.name)||0)+i.qty)));
-    [...m].forEach(([nm,q],j)=>prep.push({cells:[j?"":`${dayName(d)}, ${fmtD(d)}`,nm,q],bold:false,fill:j?null:[251,248,242]}));});
-  pdf.table([{h:"Date",w:.3},{h:"Item",w:.5},{h:"Qty",w:.2,align:"right"}],prep,["Total","",totP]);
+  if(!list.length){pdf.text(pdf.M,pdf.y+10,"No orders for these dates.",{size:10,color:[107,111,120]});pdfFoot(pdf,"Customer orders");return pdf.build();}
+  pdf.table([{h:"Date",w:.16},{h:"Name",w:.24},{h:"Orders",w:.45},{h:"Paid",w:.15}],list.map((o,k)=>({cells:[fmtDs(o.date),o.customer||"-",orderCode(o),paidTxt(o)],fill:k%2?[248,245,240]:null})),
+    [`${list.length} orders`,"",`${list.filter(o=>o.paid).length} paid`,`${list.filter(o=>!o.paid).length} not paid`]);
+  pdf.need(30);pdf.text(pdf.M,pdf.y+14,"s = small, M = medium, L = big, F = frozen, P = popia (no P = tauhu) | d = daging, a = ayam, vege = veggie",{size:7.5,color:[107,111,120]});pdf.y+=22;
   pdfFoot(pdf,"Customer orders");return pdf.build();}
+function ordersCsv(from,to,ch){const q=v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:String(v);
+  return["Date,Name,Orders,Paid",...ordersList(from,to,ch).map(o=>[o.date,o.customer||"",orderCode(o),paidTxt(o)].map(q).join(","))].join("\r\n");}
 function boothPdf(from,to){
   const pdf=new Pdf(),M=pdf.M,W=pdf.W-2*M,R=report(from,to),t=R.tot,pct=DB.settings.pct;
   pdfHead(pdf,"Booth Sales Statement","BWA booths (consignment)",periodTxt(from,to),`Prepared ${new Date().toLocaleString("en-GB")}`);
@@ -954,7 +952,7 @@ function ordersView(){const money=API.seesMoney(),t=today(),d=ui.date,ch=ui.orde
   <div class="seg">${Object.entries(CH).map(([k,c])=>{const n=k==="direct"?nUnpaid(k):0;return`<button class="${ch===k?"on":""}" data-a="orderCh" data-id="${k}">${c.long}${n?` <span class="cnt">${n}</span>`:""}</button>`;}).join("")}</div>
   <div class="row between"><h2 style="margin:0">${C.long}</h2><button class="btn sm" data-a="newOrder">+ New order</button></div>
   <p class="muted">${ch==="bwa"?"Customers who order through BWA. Full price, no BWA cut. Claim these from BWA.":"Customers who order directly from Aunty Tauhu. For your own record."}</p>
-  <button class="btn sec block" style="margin-bottom:12px" data-a="ordPdfForm">Download orders PDF (choose dates)</button>
+  <button class="btn sec block" style="margin-bottom:12px" data-a="ordPdfForm">Export orders (PDF / CSV)</button>
   ${ch==="direct"&&API.isOwner()?`<div class="card" style="margin-bottom:12px"><b>Customer order form</b><div class="muted" style="margin:2px 0 8px">Share this link. Orders from it come in here as <b>Pending</b>.</div><div class="muted" style="word-break:break-all;font-size:13px;margin-bottom:8px">${esc(FORM_URL())}</div><div class="grid2"><button class="btn sm" data-a="formLinkCopy">Copy link</button><a class="btn sm ghost" href="${esc(FORM_URL())}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Open form</a></div></div>`:""}
   <div class="grid2" style="margin-bottom:12px"><div class="stat"><div class="l">Orders ${d===t?"today":fmtDs(d)}</div><div class="v">${tdAll.length}</div><div class="muted">${tdAll.filter(o=>o.status==="collected").length} collected · ${tdAll.filter(o=>o.status!=="collected").length} to prepare${tdNp.length?` · <b style="color:var(--red)">${tdNp.length} not paid</b>`:""}</div></div>
    <div class="stat"><div class="l">${money?"Sales (paid / confirmed)":"Packs"} ${d===t?"today":fmtDs(d)}</div><div class="v">${money?RM(tot):pk}</div>${money?`<div class="muted">${pk} packs${totNp?` · +${RM(totNp)} not paid yet`:""}</div>`:""}</div></div>
@@ -1232,12 +1230,13 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     ${s.id?`<div class="card switch"><div><b>Active</b><div class="muted">Inactive vendors don't show in the daily list.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveVendor" data-id="${s.id}">Save</button>`;}
   else if(s.type==="ordPdf"){const L=ordersList(s.from,s.to,s.ch),pk=L.reduce((a,o)=>a+o.items.reduce((b,i)=>b+i.qty,0),0);
-    h=`<h2>Orders PDF</h2><p class="muted">List of customer orders between two dates, grouped by date, with the items to prepare.</p>
+    h=`<h2>Export orders</h2><p class="muted">Customer orders between two dates.</p>
     <div class="chips">${[["next7","Next 7 days"],["next30","Next 30 days"],["month","This month"],["nextmonth","Next month"]].map(([k,l])=>`<button class="chip ${s.q===k?"on":""}" data-a="ordPdfQ" data-id="${k}">${l}</button>`).join("")}</div>
     <div class="grid2"><div class="field"><label>From</label><input type="date" id="opFrom" value="${s.from}"></div><div class="field"><label>To</label><input type="date" id="opTo" value="${s.to}"></div></div>
     <div class="seg">${[["all","All orders"],...Object.entries(CH).map(([k,c])=>[k,c.long])].map(([k,l])=>`<button class="${s.ch===k?"on":""}" data-a="ordPdfCh" data-id="${k}">${l}</button>`).join("")}</div>
     <div class="note" style="margin:10px 0">${L.length} order${L.length===1?"":"s"} · ${pk} packs${s.from>s.to?" · <b>From</b> must be before <b>To</b>":""}</div>
-    <button class="btn block" data-a="ordPdf" ${L.length&&s.from<=s.to?"":"disabled"}>Download PDF</button>`;}
+    <div class="grid2"><button class="btn" data-a="ordPdf" ${L.length&&s.from<=s.to?"":"disabled"}>Download PDF</button><button class="btn sec" data-a="ordCsv" ${L.length&&s.from<=s.to?"":"disabled"}>Download CSV</button></div>
+    <p class="muted" style="margin-top:8px">4 columns: date, name, orders in short code (e.g. 2sd, 1PMa), paid or not.</p>`;}
   else if(s.type==="order")h=orderDetail(s,err);
   else if(s.type==="boothEdit"){const b=s.id?API.booth(s.id):{name:"",defT:20,defP:10};
     h=`<h2>${s.id?"Edit booth":"Add booth"}</h2>${err}<div class="field"><label>Booth name</label><input id="bN" value="${esc(b.name)}" placeholder="e.g. Alamanda"></div>
@@ -1327,6 +1326,8 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"ordPdfCh":s.ch=id;break;
     case"ordPdf":{if(!ordersList(s.from,s.to,s.ch).length){toast("No orders for these dates",true);return;}
       saveFile(`Aunty-Tauhu-orders-${s.from}${s.from!==s.to?"_to_"+s.to:""}.pdf`,ordersPdf(s.from,s.to,s.ch));return;}
+    case"ordCsv":{if(!ordersList(s.from,s.to,s.ch).length){toast("No orders for these dates",true);return;}
+      saveFile(`Aunty-Tauhu-orders-${s.from}${s.from!==s.to?"_to_"+s.to:""}.csv`,"\ufeff"+ordersCsv(s.from,s.to,s.ch));return;}
     case"orderFilter":ui.orderFilter=id;break;
     case"orderCh":ui.orderCh=id;break;
     case"fCh":s.form.channel=id;break;
