@@ -237,10 +237,14 @@ const monday=s=>{const d=new Date(s+"T00:00:00");return addDays(s,-((d.getDay()+
 
 /* ---------- STORE ---------- */
 const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
-const MENU_CATS=["Tauhu","Popia","Add-on"];
+const DEF_CATS=["Tauhu","Popia","Add-on"];
+/* menu categories: owner's list (Settings → Categories) in order, plus any category still used by an item */
+const menuCats=()=>{const L=Array.isArray(DB.settings.menuCats)&&DB.settings.menuCats.length?DB.settings.menuCats.slice():DEF_CATS.slice();DB.menu.forEach(m=>{if(m.cat&&!L.includes(m.cat))L.push(m.cat);});return L;};
+/* does the customer pick a filling (Daging / Ayam / Veggie) for this item? old items: every category except "Add-…" */
+const menuFill=m=>m.fill!=null?!!m.fill:!/^add/i.test(m.cat||"");
 /* menu order: by category, then Small, Medium, Big, Frozen, then the rest (combos), then price */
 const sizeRank=n=>/small|kecil/i.test(n)?0:/medium|sederhana/i.test(n)?1:/big|large|besar/i.test(n)?2:/frozen|beku/i.test(n)?3:4;
-const catRank=c=>{const i=MENU_CATS.indexOf(c);return i<0?5:i;};
+const catRank=c=>{const i=menuCats().indexOf(c);return i<0?99:i;};
 const menuSorted=()=>[...DB.menu].sort((a,b)=>catRank(a.cat)-catRank(b.cat)||sizeRank(a.name)-sizeRank(b.name)||a.price-b.price||a.name.localeCompare(b.name));
 /* app collection -> Supabase table (each table: id text, data jsonb, updated_at) */
 const COLL={booths:"booths",entries:"booth_entries",vendors:"vendors",ventries:"vendor_entries",menu:"menu",orders:"orders",...INV_COLL,...PAY_COLL,...EXP_COLL,audit:"audit"}; // activity log last: a log problem must never hold back real data
@@ -427,12 +431,20 @@ const API={
     if(id){const b=this.booth(id);this.log("Booth changed",`${b.name} → ${name}`);Object.assign(b,{name,defT:T,defP:P,active});}
     else{id="b"+uid();DB.booths.push({id,name,defT:T,defP:P,active:true});this.log("Booth added",name);}
     save();return ok(id);},
-  saveMenuItem(id,name,cat,price,active,img,desc){if(!this.isOwner())return fail("Owner only");
+  saveMenuCats(rows){if(!this.isOwner())return fail("Owner only");
+    const R=rows.map(r=>({o:r.o,n:String(r.n||"").trim().slice(0,30)})).filter(r=>r.n||r.o);
+    if(R.some(r=>!r.n))return fail("A category has no name. Type a name or tap ✕ to remove it.");
+    const low=R.map(r=>r.n.toLowerCase());if(new Set(low).size!==low.length)return fail("Two categories have the same name.");
+    if(!R.length)return fail("Keep at least one category.");
+    const gone=menuCats().filter(c=>!R.some(r=>r.o===c)&&DB.menu.some(m=>m.cat===c));if(gone.length)return fail(`Move the items in ${gone[0]} first.`);
+    let moved=0;R.forEach(r=>{if(r.o&&r.o!==r.n)DB.menu.forEach(m=>{if(m.cat===r.o){if(m.fill==null)m.fill=menuFill(m);m.cat=r.n;moved++;}});});
+    DB.settings.menuCats=R.map(r=>r.n);this.log("Menu categories",DB.settings.menuCats.join(", ")+(moved?` (${moved} item(s) renamed)`:""));save();return ok();},
+  saveMenuItem(id,name,cat,price,active,img,desc,fill){if(!this.isOwner())return fail("Owner only");fill=fill!==false;
     img=String(img||"").trim();desc=String(desc||"").trim().slice(0,160);if(img&&!/^https:\/\//.test(img))img="";
     name=String(name||"").trim();if(name.length<2)return fail("Enter the item name");
     const p=toSen(price);if(p==null)return fail("Enter the price, e.g. 12.00");
-    if(id){const m=DB.menu.find(x=>x.id===id);this.log("Menu item changed",`${m.name} ${RM(m.price)} → ${name} ${RM(p)}`);Object.assign(m,{name,cat,price:p,active,img,desc});}
-    else{DB.menu.push({id:"m"+uid(),cat,name,price:p,active:true,img,desc});this.log("Menu item added",`${name} ${RM(p)}`);}
+    if(id){const m=DB.menu.find(x=>x.id===id);this.log("Menu item changed",`${m.name} ${RM(m.price)} → ${name} ${RM(p)}`);Object.assign(m,{name,cat,price:p,active,img,desc,fill});}
+    else{DB.menu.push({id:"m"+uid(),cat,name,price:p,active:true,img,desc,fill});this.log("Menu item added",`${name} ${RM(p)}`);}
     save();return ok(id);},
   clearRecords(){if(!this.isOwner())return fail("Owner only");
     DB.entries=[];DB.ventries=[];DB.orders=[];
@@ -1088,10 +1100,12 @@ function settingsView(){const s=DB.settings;
    <button class="btn block" data-a="saveSettings">Save</button></div>
   <div class="card switch"><div><b>Kitchen staff can see order prices</b><div class="muted">Kitchen staff see customer orders and stock (no purchase prices). When off, they see items and pack counts, not prices.</div></div><button class="${s.kitchenSeesMoney?"on":""}" data-a="toggleMoney" aria-label="Toggle"></button></div>
   <div class="note">Booths and vendors are now managed on their own pages: tap a booth or vendor, then <b>Edit</b>.</div>
-  <div class="row between"><h3>Customer order menu</h3><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div>
-  <div class="card list">${menuSorted().map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${esc(m.cat)}</div></div><b>${RM(m.price)}</b></button>`).join("")}</div>
+  <div class="row between"><h3>Customer order menu</h3><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="menuCats">Categories</button><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div></div>
+  ${menuCats().map(c=>{const L=menuSorted().filter(m=>m.cat===c);return`<div class="muted" style="font-weight:800;margin:10px 2px 4px;text-transform:uppercase;font-size:12px;letter-spacing:.04em">${esc(c)} · ${L.length}</div>
+   <div class="card list">${L.length?L.map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${menuFill(m)?"Daging / Ayam / Veggie":"No filling choice"}</div></div><b>${RM(m.price)}</b></button>`).join(""):`<div class="item muted">No items yet. Tap + Add item and pick ${esc(c)}.</div>`}</div>`;}).join("")}
   <h3>Activity log</h3><div class="card list">${DB.audit.slice(0,30).map(a=>`<div class="item"><div class="grow"><b>${esc(a.action)}</b><div class="muted">${esc(a.detail)}</div><div class="muted">${esc(a.by)} · ${new Date(a.at).toLocaleString("en-GB")}</div></div></div>`).join("")}</div>
   <h3>Data</h3><div class="card">${syncLine()}<button class="btn ghost block" style="margin-top:10px;color:var(--red)" data-a="freshSheet">Delete all records…</button><p class="muted">Deletes booth, vendor and order records for everyone. Keeps booths, vendors, menu, prices and business details.</p></div>`;}
+function catRead(s){(s.rows||[]).forEach((r,i)=>{const e=document.getElementById("catN"+i);if(e)r.n=e.value;});}
 function syncLine(){return`<div class="row between"><div><b>${Sync.online?"All changes synced":"Offline"}</b><div class="muted">${Sync.lastSync?"Last synced "+new Date(Sync.lastSync).toLocaleString("en-GB"):"Not synced yet"}</div></div><button class="btn sm sec" data-a="refresh">Sync now</button></div>`;}
 function staffSection(){
   return`<div class="row between"><h3>Staff</h3><button class="btn sm sec" data-a="addStaffSheet">+ Add staff</button></div><div class="card list">${Auth.staff.length?Auth.staff.map(p=>{const me=p.id===API.me.id;
@@ -1142,7 +1156,7 @@ function orderForm(s,err){const f=s.form,money=API.seesMoney();
   <div class="grid2"><div class="field"><label>Phone (optional)</label><input id="oPh" data-f="phone" inputmode="tel" value="${esc(f.phone)}"></div>
   <div class="field"><label>Date (collection / sale)</label><input id="oD" data-f="date" type="date" value="${esc(f.date)}"></div></div>
   <div class="field"><label>Time (optional)</label><select id="oT" data-f="time"><option value="">Any time</option>${TIME_SLOTS.concat(f.time&&!TIME_SLOTS.includes(f.time)?[f.time]:[]).map(t=>`<option ${f.time===t?"selected":""}>${t}</option>`).join("")}</select></div>
-  ${MENU_CATS.map(cat=>{const items=menuSorted().filter(m=>m.cat===cat&&(m.active||f.qty[m.id]));if(!items.length)return"";
+  ${menuCats().map(cat=>{const items=menuSorted().filter(m=>m.cat===cat&&(m.active||f.qty[m.id]));if(!items.length)return"";
     return`<h3>${cat}</h3>${items.map(m=>stepper("q_"+m.id,esc(m.name),money?RM(m.price):"",f.qty[m.id]||0,f.qty[m.id]?"has":"")).join("")}`;}).join("")}
   <h3>Custom item</h3><p class="muted" style="margin-top:-4px">For items not on the menu, e.g. mini packs. Set your own price per pack.</p>
   ${f.custom.map((c,i)=>`<div class="promo"><div class="grow"><b>${c.qty} × ${esc(c.name)}</b>${money?` <span class="muted">@ ${RM(c.price)} = ${RM(c.qty*c.price)}</span>`:""}</div><button class="x" data-a="rmCustom" data-id="${i}">×</button></div>`).join("")}
@@ -1226,17 +1240,23 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     ${stepper("bT","Usual tauhu","packs a day",b.defT)}${stepper("bP","Usual popia","packs a day",b.defP)}
     ${s.id?`<div class="card switch"><div><b>Active</b><div class="muted">Inactive booths don't show in the daily list. Old records stay.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveBooth" data-id="${s.id}">Save</button>`;}
-  else if(s.type==="menuEdit"){const m=s.id?DB.menu.find(x=>x.id===s.id):{name:"",cat:"Tauhu",price:0};
+  else if(s.type==="menuEdit"){const m=s.id?DB.menu.find(x=>x.id===s.id):{name:"",cat:menuCats()[0],price:0};
     h=`<h2>${s.id?"Edit menu item":"Add menu item"}</h2>${err}
     <div class="mphoto">${s.img?`<img src="${esc(s.img)}" alt="">`:`<div class="ph0">No photo</div>`}
      <div class="grow"><label class="btn sm sec" style="display:inline-block">${s.upl?"Uploading…":s.img?"Change photo":"Add photo"}<input type="file" id="mImg" accept="image/*" hidden ${s.upl?"disabled":""}></label>
      ${s.img&&!s.upl?`<button class="btn sm ghost" data-a="menuImgDel" style="margin-left:4px">Remove</button>`:""}<div class="hint">Shown to customers on the order form.</div></div></div>
     <div class="field"><label>Name</label><input id="mN" value="${esc(s.n??m.name)}" placeholder="e.g. Big Tauhu (25pcs)"></div>
-    <div class="grid2"><div class="field"><label>Category</label><select id="mC">${MENU_CATS.map(c=>`<option ${c===(s.c??m.cat)?"selected":""}>${c}</option>`).join("")}</select></div>
+    <div class="grid2"><div class="field"><label>Category</label><select id="mC">${menuCats().map(c=>`<option ${c===(s.c??m.cat)?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
     <div class="field"><label>Price (RM)</label><input id="mP" inputmode="decimal" value="${s.p??(s.id?s2d(m.price):"")}" placeholder="e.g. 50.00"></div></div>
     <div class="field"><label>Short description (optional)</label><input id="mD" maxlength="160" value="${esc(s.d??(m.desc||""))}" placeholder="e.g. 25 pieces with sweet chilli sauce"></div>
+    <div class="card switch"><div><b>Customer chooses filling</b><div class="muted">Daging / Ayam / Veggie. Turn off for drinks, sauces, add-ons or mixed packs.</div></div><button class="${s.fill?"on":""}" data-a="toggleFill"></button></div>
     ${s.id?`<div class="card switch"><div><b>Show on order menu</b><div class="muted">Existing orders keep their price.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveMenu" data-id="${s.id}">Save</button>`;}
+  else if(s.type==="menuCats"){h=`<h2>Menu categories</h2><p class="muted" style="margin-top:-6px">The order form shows the categories in this order. Rename here and the items move with it.</p>${err}
+    ${s.rows.map((r,i)=>{const n=r.o?DB.menu.filter(m=>m.cat===r.o).length:0;return`<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="catN${i}" style="flex:1" value="${esc(r.n)}" placeholder="e.g. Tauhu Bergedil"><span class="muted" style="min-width:52px;font-size:12px">${n} item${n===1?"":"s"}</span>
+     <button class="btn sm sec" data-a="catUp" data-id="${i}" ${i?"":"disabled"} aria-label="Move up">↑</button><button class="btn sm sec" data-a="catDown" data-id="${i}" ${i<s.rows.length-1?"":"disabled"} aria-label="Move down">↓</button><button class="btn sm ghost" data-a="catDel" data-id="${i}" aria-label="Remove">✕</button></div>`;}).join("")}
+    <button class="btn ghost block" style="margin-top:10px" data-a="catAdd">+ Add category</button>
+    <button class="btn block" style="margin-top:8px" data-a="saveCats">Save</button>`;}
   else if(s.type==="wa"){h=`<h2>WhatsApp text</h2><p class="muted">Copy and paste into WhatsApp to BWA.</p><textarea class="copy" readonly>${esc(waText())}</textarea><button class="btn block" style="margin-top:10px" data-a="copy">Copy text</button>`;}
   else if(s.type==="csvCopy"){h=`<h2>CSV</h2><p class="muted">Copy and paste into Google Sheets (cell A1).</p><textarea class="copy" readonly>${esc(csvText())}</textarea><button class="btn block" style="margin-top:10px" data-a="copyCsv">Copy CSV</button>`;}
   else if(s.type==="fresh"){h=`<h2>Delete all records?</h2><p>This deletes <b>all booth records, vendor records and customer orders for everyone</b>. It cannot be undone.</p><p>Your <b>booths, usual stock, vendors, order menu, prices and business details stay</b>.</p><div class="grid2"><button class="btn sec" data-a="closeSheet">Cancel</button><button class="btn brown" data-a="doFresh">Clear records</button></div>`;}
@@ -1354,11 +1374,17 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"saveSettings":{const r=API.saveSettings(val("sT"),val("sP"),val("sC"));if(failed(r))return;toast("Settings saved");break;}
     case"toggleMoney":API.toggleMoney();break;
     case"boothEdit":return open({type:"boothEdit",id,active:id?API.booth(id).active:true,back:s&&s.type==="booth"});
-    case"menuEdit":{const m=id?DB.menu.find(x=>x.id===id):null;return open({type:"menuEdit",id,active:m?m.active:true,img:m?(m.img||""):""});}
+    case"menuEdit":{const m=id?DB.menu.find(x=>x.id===id):null;return open({type:"menuEdit",id,active:m?m.active:true,img:m?(m.img||""):"",fill:m?menuFill(m):true});}
+    case"toggleFill":s.fill=!s.fill;el.classList.toggle("on");return;
+    case"menuCats":return open({type:"menuCats",rows:menuCats().map(c=>({o:c,n:c}))});
+    case"catUp":case"catDown":case"catDel":case"catAdd":{catRead(s);const i=+id,R=s.rows;
+      if(a==="catAdd")R.push({o:"",n:""});else if(a==="catDel"){if(R[i].o&&DB.menu.some(m=>m.cat===R[i].o)){toast("Move the items in this category first",true);return;}R.splice(i,1);}
+      else{const j=a==="catUp"?i-1:i+1;if(j<0||j>=R.length)return;[R[i],R[j]]=[R[j],R[i]];}break;}
+    case"saveCats":{catRead(s);const r=API.saveMenuCats(s.rows);if(failed(r))return;ui.sheet=null;toast("Categories saved");break;}
     case"menuImgDel":s.n=val("mN");s.p=val("mP");s.d=val("mD");s.c=val("mC");s.img="";break;
     case"toggleActive":s.active=!s.active;el.classList.toggle("on");return;
     case"saveBooth":{const r=API.saveBooth(id,val("bN"),val("bT"),val("bP"),s.active);if(failed(r))return;ui.sheet=(s.back||!s.id)&&API.booth(r.data).active?{type:"booth",id:r.data}:null;toast("Booth saved");break;}
-    case"saveMenu":{if(s.upl){toast("Wait for the photo to finish uploading",true);return;}const r=API.saveMenuItem(id,val("mN"),val("mC"),val("mP"),s.active,s.img,val("mD"));if(failed(r))return;ui.sheet=null;toast("Menu saved");break;}
+    case"saveMenu":{if(s.upl){toast("Wait for the photo to finish uploading",true);return;}const r=API.saveMenuItem(id,val("mN"),val("mC"),val("mP"),s.active,s.img,val("mD"),s.fill);if(failed(r))return;ui.sheet=null;toast("Menu saved");break;}
 
     case"freshSheet":return open({type:"fresh"});
     case"doFresh":{const r=API.clearRecords();if(failed(r))return;ui.sheet=null;ui.back=[];ui.tab="home";toast("All records cleared. Ready to start!");break;}

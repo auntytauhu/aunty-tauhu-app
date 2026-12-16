@@ -1,0 +1,6 @@
+-- Menu categories + filling choice (migration "menu_categories_fill", applied).
+-- kv 'settings'.menuCats = ["Tauhu Bergedil","Popia Bergedil","Bulk","Minis",...]  (owner's order, edited in Settings → Categories)
+-- menu.data.fill = true/false : customer picks Daging / Ayam / Veggie. Missing = old rule (every category except "Add-…").
+-- order_form_info(): menu sorted by the position in settings.menuCats, then size, price; each item carries 'fill'.
+-- submit_order(): an item with fill=false must have no filling; fill=true must be Daging / Ayam / Veggie.
+-- (Both functions were patched in place with replace() on their definitions; see the migration.)

@@ -119,7 +119,8 @@ const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate
 const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 const OPTS=["Daging","Ayam","Veggie"],SLOTS=["9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM"];
 const short=t=>t.replace(":00","").replace(" AM","am").replace(" PM","pm");
-const isAdd=m=>/^add/i.test(m.cat||"");
+/* no filling choice: set per item by the owner ("Customer chooses filling"); old items: "Add-…" categories */
+const isAdd=m=>m.fill!=null?!m.fill:/^add/i.test(m.cat||"");
 const slotMin=t=>{const m=t.match(/(\d+):(\d+) (AM|PM)/);return((+m[1]%12)+(m[3]==="PM"?12:0))*60+(+m[2]);};
 const hm=s=>{const[a,b]=String(s||"0:0").split(":");return(+a)*60+(+b);};
 /* same-day orders close at 3:00 PM; for today only times that have not passed */
