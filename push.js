@@ -2,7 +2,7 @@
    AUNTY TAUHU — DAILY SHOPPING LIST NOTIFICATION (5:00 PM)
    Each phone turns it on once (Stock → Restock list). The phone's push
    address is saved in Supabase (push_subs); every day at 5 PM a Supabase
-   job sends the restock list to all phones that turned it on.
+   job sent the restock list (turned off 16 Dec 2026: cron job "daily-restock-push" inactive).
    ===================================================================== */
 "use strict";
 const PUSH_VAPID_PUBLIC = "BMLZJEjBQDKoYdrQ9IdfkHy-jMSL3BjuONHufeyf6rnRD9ss1GYYZ8JTlJnMG070tRcJH4ZtEWGk1wIPq_UXOQc";
@@ -71,12 +71,12 @@ const Push = {
   /* p = the page's click prefix ("inv" on the Restock list, "pre" on Pre-orders) */
   card(p = "inv") {
     const s = this.st, wrap = (inner) => `<div class="card" style="margin:12px 0">${inner}</div>`;
-    const what = p === "pre" ? "a notification when a customer sends a pre-order" : "the shopping list every day at 5:00 PM";
+    const what = "a notification when a customer sends a pre-order";
     if (s === "checking") return "";
     if (s === "unsupported") return wrap(`<b>Notifications</b><div class="muted" style="margin-top:4px">${this.standalone() ? "This phone can't receive notifications. iPhone needs iOS 16.4 or newer." : `To get ${what}, open the app from its Home Screen icon (Safari → Share → Add to Home Screen), then turn it on here.`}</div>`);
     if (s === "denied") return wrap(`<b>Notifications are blocked on this phone</b><div class="muted" style="margin-top:4px">Turn them on in iPhone Settings → Notifications → Aunty Tauhu, then come back here.</div>`);
     if (s === "on") return wrap(`<b>🔔 Notifications on this phone</b>
-      ${[["orders", "New pre-orders", "When a customer sends the order form"], ["restock", "5:00 PM shopping list", "Things to buy for the kitchen"]].map(([k, l, d]) => `<div class="switch" style="margin-top:10px"><div><b style="font-weight:700">${l}</b><div class="muted">${d}</div></div><button class="${this.prefs[k] !== false ? "on" : ""}" data-a="${p}PushPref" data-id="${k}"></button></div>`).join("")}
+      ${[["orders", "New pre-orders", "When a customer sends the order form"]].map(([k, l, d]) => `<div class="switch" style="margin-top:10px"><div><b style="font-weight:700">${l}</b><div class="muted">${d}</div></div><button class="${this.prefs[k] !== false ? "on" : ""}" data-a="${p}PushPref" data-id="${k}"></button></div>`).join("")}
       <div class="grid2" style="margin-top:12px"><button class="btn sm sec" data-a="${p}PushTest">Send test now</button><button class="btn sm ghost" data-a="${p}PushOff">Turn off</button></div>`);
     return wrap(`<b>🔔 Get notified</b><div class="muted" style="margin:4px 0 10px">Get ${what} on this phone. Turn it on once on each phone (owner and staff).</div><button class="btn block" data-a="${p}PushOn">Turn on notifications</button>`);
   },
