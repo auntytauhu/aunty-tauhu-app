@@ -18,7 +18,7 @@
 <script src="inventory.js?v=12"></script>
 <script src="sales.js?v=5"></script>
 <script src="push.js?v=3"></script>
-<script src="preorder.js?v=11"></script>
+<script src="preorder.js?v=12"></script>
 <script src="payroll.js?v=2"></script>
 <script src="expenses.js?v=1"></script>
 <style>
@@ -120,7 +120,7 @@ th{font-size:11px;color:#6b6f78;text-transform:uppercase}tfoot td{font-weight:80
 .inote{color:var(--brown);font-size:13px;font-style:italic;margin:1px 0 2px 14px}
 .lmbox .grabin{flex:1;min-width:0;border:1px solid var(--b300);border-radius:10px;padding:8px 10px;font:inherit;font-size:16px}
 .pnote{background:var(--b100);border-radius:10px;padding:6px 10px;margin:6px 0;font-size:14.5px}
-.tpill{flex:none;min-width:46px;text-align:center;background:var(--blue);color:#fff;border-radius:10px;padding:6px 4px;font-weight:800;font-size:13.5px;margin-right:10px;align-self:center}
+.tpill{flex:none;min-width:46px;text-align:center;background:var(--blue);color:#fff;border-radius:10px;padding:6px 6px;font-weight:800;font-size:12.5px;white-space:nowrap;margin-right:10px;align-self:center}
 .chips.small .chip{padding:5px 11px;font-size:13px}
 .mphoto{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.mphoto img,.mphoto .ph0{width:88px;height:88px;border-radius:14px;object-fit:cover;flex:none}
 .ph0{background:var(--b100);color:var(--brown);display:flex;align-items:center;justify-content:center;font-size:13px}
@@ -200,7 +200,11 @@ const payState=o=>o.pending?"pending":custPaid(o)?"paid":"unpaid";
 const PAY={pending:{l:"Not paid",b:"b-red",d:"Customer sent the order but has not paid yet. Follow up before the delivery day. Not counted in sales until paid."},unpaid:{l:"Not paid",b:"b-red",d:"Waiting for payment."},paid:{l:"Paid",b:"b-green",d:"Customer has paid."}};
 const waNum=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("0"))d="6"+d;return d;};
 const TIME_SLOTS=["9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM"];
-const tShort=t=>t?t.replace(":00","").replace(" AM","am").replace(" PM","pm"):"";
+/* time slots are 1-hour windows stored by their start ("8:00 AM" = 8-9 AM) */
+const slotEnd=t=>{const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t||"");if(!m)return null;let h=+m[1]%12+(m[2]==="PM"?12:0)+1;return{h:(h%12)||12,ap:h>=12&&h<24?"PM":"AM"};};
+const slotShort=t=>{const e=slotEnd(t);if(!e)return t?t.replace(":00","").replace(" AM","am").replace(" PM","pm"):"";const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t);return m[2]===e.ap?`${m[1]}-${e.h}${e.ap.toLowerCase()}`:`${m[1]}${m[2].toLowerCase()}-${e.h}${e.ap.toLowerCase()}`;};
+const slotLong=t=>{const e=slotEnd(t);if(!e)return t||"";const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t);return m[2]===e.ap?`${m[1]}:00 - ${e.h}:00 ${e.ap}`:`${m[1]}:00 ${m[2]} - ${e.h}:00 ${e.ap}`;};
+const tShort=slotShort;
 const tMin=t=>{if(!t)return 9999;const m=t.match(/(\d+):(\d+) (AM|PM)/);return m?((+m[1]%12)+(m[3]==="PM"?12:0))*60+(+m[2]):9999;};
 /* where the order came from (direct orders) */
 const SRC={form:{l:"Online",b:"b-navy",long:"Online order (customer form)"},walkin:{l:"Walk-in",b:"b-green",long:"Walk-in"},whatsapp:{l:"WhatsApp",b:"b-sand",long:"WhatsApp / message"},phone:{l:"Phone",b:"b-sand",long:"Phone call"}};
@@ -1176,7 +1180,7 @@ function formTotal(f){let t=0;DB.menu.forEach(m=>t+=(f.qty[m.id]||0)*m.price);f.
 function formTotalText(f){if(API.seesMoney())return RM(formTotal(f));let n=0;Object.values(f.qty).forEach(q=>n+=q);f.custom.forEach(c=>n+=c.qty);return n+" packs";}
 function orderDetail(s,err){const o=DB.orders.find(x=>x.id===s.id),money=API.seesMoney();
   const C=CH[o.channel];
-  return`<h2>${esc(o.customer)}</h2><p class="muted" style="margin-top:-8px">${C.long.replace(" orders"," order")} · ${o.no} · ${o.delivery?"deliver":"collect"} ${dayName(o.date)}, ${fmtD(o.date)}${o.time?", "+esc(o.time):""}${o.phone?` · ${esc(o.phone)}`:""}</p>${err}
+  return`<h2>${esc(o.customer)}</h2><p class="muted" style="margin-top:-8px">${C.long.replace(" orders"," order")} · ${o.no} · ${o.delivery?"deliver":"collect"} ${dayName(o.date)}, ${fmtD(o.date)}${o.time?", "+esc(slotLong(o.time)):""}${o.phone?` · ${esc(o.phone)}`:""}</p>${err}
   <div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap"><span class="badge ${ST_BADGE[o.status]}">${ST_LABEL[o.status]}</span><span class="badge ${PAY[payState(o)].b}">${PAY[payState(o)].l}</span>${SRC[o.src]&&o.channel==="direct"?`<span class="badge ${SRC[o.src].b}">${SRC[o.src].long}</span>`:""}${o.channel==="direct"?outletBadge(o):""}${o.channel==="bwa"&&money?(o.paid?`<span class="badge b-green">Claimed</span>`:`<span class="badge b-amber">Not claimed</span>`):""}</div>
   <div class="card calc">${o.items.map(i=>`<div class="r"><span>${i.qty} × ${esc(i.name)}${i.custom?` <span class="badge b-sand">Custom</span>`:""}${itemNote(i)}</span>${money?`<span>${RM(i.qty*i.price)}</span>`:""}</div>`).join("")}
    ${redeemOff(o)?`<div class="r" style="color:var(--green)"><span>🎁 Points reward (${o.redeem.points} pts)</span><span>−${RM(redeemOff(o))}</span></div>`:""}
@@ -1357,7 +1361,7 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"paid":API.togglePaid(s.id);break;
     case"setPay":{const r=API.setPay(s.id,id);if(failed(r))return;toast(`Marked as ${PAY[id].l.toLowerCase()}`);break;}
     case"copyF":{const o=DB.orders.find(x=>x.id===s.id),v={name:o.customer,phone:o.phone,address:o.delivery&&o.delivery.address,rnote:o.delivery&&o.delivery.note,notes:o.notes}[id];copyText(v||"");return;}
-    case"copyLala":{const o=DB.orders.find(x=>x.id===s.id);copyText([o.customer,o.phone,o.delivery&&o.delivery.address,o.time?`Time: ${fmtD(o.date)}, ${o.time}`:"",o.delivery&&o.delivery.note?"Note: "+o.delivery.note:"",`Order ${o.no}`].filter(Boolean).join("\n"));return;}
+    case"copyLala":{const o=DB.orders.find(x=>x.id===s.id);copyText([o.customer,o.phone,o.delivery&&o.delivery.address,o.time?`Time: ${fmtD(o.date)}, ${slotLong(o.time)}`:"",o.delivery&&o.delivery.note?"Note: "+o.delivery.note:"",`Order ${o.no}`].filter(Boolean).join("\n"));return;}
     case"saveFee":{const r=API.setDeliveryFee(s.id,val("dfee"));if(failed(r))return;toast("Delivery charge saved");break;}
     case"copyTotal":{const o=DB.orders.find(x=>x.id===s.id),B=DB.business;copyText([`Hi ${o.customer}, thank you for your order ${o.no}.`,...o.items.map(i=>`${i.qty} x ${i.name}: ${RM(i.qty*i.price)}`),redeemOff(o)?`Points reward: -${RM(redeemOff(o))}`:"",o.delivery?`Delivery: ${RM(o.delivery.fee)}`:"",`Total to pay: ${RM(orderTotal(o))}`,B.bank?`\nPayment: ${B.bank}`:""].filter(Boolean).join("\n"));return;}
     case"formLinkCopy":copyText(FORM_URL());return;

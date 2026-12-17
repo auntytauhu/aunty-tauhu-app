@@ -63,7 +63,7 @@ h2{font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--brown
 .opts .step{background:#fff}.opts .step button{background:var(--b100)}
 select{width:100%;border:1px solid var(--b300);border-radius:12px;padding:12px;font:inherit;font-size:16px;background:#fff;color:#0e1726;-webkit-appearance:none;appearance:none;
  background-image:linear-gradient(45deg,transparent 50%,#a83e00 50%),linear-gradient(135deg,#a83e00 50%,transparent 50%);background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat}
-.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.slots button{border:1px solid var(--b300);background:#fff;border-radius:10px;padding:9px 0;font:inherit;font-weight:700;font-size:14px;color:var(--navy)}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.slots button{border:1px solid var(--b300);background:#fff;border-radius:10px;padding:9px 0;font:inherit;font-weight:700;font-size:14px;color:var(--navy)}
 #mapBox{height:230px;border-radius:12px;border:1px solid var(--b300);overflow:hidden;margin:0 0 8px;background:var(--b100)}
 .mrow{display:flex;gap:6px;margin:0 0 8px}.mrow input{flex:1;min-width:0;border:1px solid var(--b300);border-radius:12px;padding:11px;font:inherit;font-size:16px}
 .mrow button{border:0;border-radius:12px;background:var(--blue);color:#fff;font:inherit;font-weight:700;padding:0 14px}
@@ -118,8 +118,12 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const RM=sen=>"RM"+(sen/100).toFixed(2);
 const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-const OPTS=["Daging","Ayam","Veggie"],SLOTS=["9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM"];
-const short=t=>t.replace(":00","").replace(" AM","am").replace(" PM","pm");
+const OPTS=["Daging","Ayam","Veggie"],SLOTS=["8:00 AM","9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM"];
+/* time slots are 1-hour windows stored by their start ("8:00 AM" = 8-9 AM) */
+const slotEnd=t=>{const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t||"");if(!m)return null;let h=+m[1]%12+(m[2]==="PM"?12:0)+1;return{h:(h%12)||12,ap:h>=12&&h<24?"PM":"AM"};};
+const slotShort=t=>{const e=slotEnd(t);if(!e)return t?t.replace(":00","").replace(" AM","am").replace(" PM","pm"):"";const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t);return m[2]===e.ap?`${m[1]}-${e.h}${e.ap.toLowerCase()}`:`${m[1]}${m[2].toLowerCase()}-${e.h}${e.ap.toLowerCase()}`;};
+const slotLong=t=>{const e=slotEnd(t);if(!e)return t||"";const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t);return m[2]===e.ap?`${m[1]}:00 - ${e.h}:00 ${e.ap}`:`${m[1]}:00 ${m[2]} - ${e.h}:00 ${e.ap}`;};
+const short=slotShort;
 /* no filling choice: set per item by the owner ("Customer chooses filling"); old items: "Add-…" categories */
 const isAdd=m=>m.fill!=null?!m.fill:/^add/i.test(m.cat||"");
 const slotMin=t=>{const m=t.match(/(\d+):(\d+) (AM|PM)/);return((+m[1]%12)+(m[3]==="PM"?12:0))*60+(+m[2]);};
@@ -223,7 +227,7 @@ function reviewPage(){const L=S.loy,o=outlet(),fee=S.lm&&S.del&&S.quote?S.quote.
   ${canRedeem()?`<label class="redeem"><input type="checkbox" data-a="redeem" ${S.redeem?"checked":""}><span><b>Use ${L.need.toLocaleString()} points for ${RM(L.value)} off</b><br><small class="muted">You have ${S.pts.toLocaleString()} points</small></span></label>`:""}
   <div class="box rv" style="margin-top:12px"><h4>${S.del?"Delivery":"Pick up"}</h4>
    <div class="r"><span>Outlet</span><span style="text-align:right">${esc(o.name)}</span></div>
-   <div class="r"><span>Date &amp; time</span><span>${fmtD(S.date)}, ${esc(S.time)}</span></div>
+   <div class="r"><span>Date &amp; time</span><span>${fmtD(S.date)}, ${esc(slotLong(S.time))}</span></div>
    ${S.del?`<div class="r"><span>Address</span><span style="text-align:right">${esc(S.address)}</span></div>${S.rnote.trim()?`<div class="r"><span>Note for rider</span><span style="text-align:right">${esc(S.rnote)}</span></div>`:""}`:""}</div>
   <div class="box rv" style="margin-top:12px"><h4>Your details</h4>
    <div class="r"><span>Name</span><span>${esc(S.name)}</span></div><div class="r"><span>Phone</span><span>${esc(S.phone)}</span></div>
@@ -299,9 +303,9 @@ function itemSheet(){const m=S.menu.find(x=>x.id===S.sheet);if(!m)return"";const
    <button type="button" class="btn block" style="margin-top:12px" data-a="close">Done</button></div></div>`;}
 function stepper(k){const q=S.qty[k]||0;return`<div class="step"><button type="button" data-a="dec" data-id="${k}" ${q?"":"disabled"} aria-label="Less">−</button><input inputmode="numeric" pattern="[0-9]*" data-q="${k}" value="${q||""}" placeholder="0" aria-label="Quantity"><button type="button" data-a="inc" data-id="${k}" aria-label="More">+</button></div>`;}
 const trackUrl=d=>location.origin+location.pathname.replace(/[^/]*$/,"")+`track.html?o=${encodeURIComponent(d.no)}&k=${encodeURIComponent(d.track||"")}`;
-function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Total paid: ${RM(d.total+(d.fee||0))}`,``,`Name: ${S.name.trim()}`,`${fmtD(d.date)}, ${d.time}`,d.delivery?`Delivery to: ${S.address.trim()}`:`Self pick up at ${outlet().name}`,``,
+function waPaid(d){return[`Hi Aunty Tauhu! I have paid for order ${d.no}.`,`Total paid: ${RM(d.total+(d.fee||0))}`,``,`Name: ${S.name.trim()}`,`${fmtD(d.date)}, ${slotLong(d.time)}`,d.delivery?`Delivery to: ${S.address.trim()}`:`Self pick up at ${outlet().name}`,``,
   ...lines().map(l=>`- ${l.qty} x ${l.name}${l.note?` (${l.note})`:""}`),``,`Receipt attached. Thank you!`,``,`Track: ${trackUrl(d)}`].join("\n");}
-function waText(d){return[`Hi Aunty Tauhu! I would like to order:`,``,`Order no: ${d.no}`,`Name: ${S.name.trim()}`,`Phone: ${S.phone.trim()}`,`Date: ${fmtD(d.date)}`,`Time: ${d.time}`,
+function waText(d){return[`Hi Aunty Tauhu! I would like to order:`,``,`Order no: ${d.no}`,`Name: ${S.name.trim()}`,`Phone: ${S.phone.trim()}`,`Date: ${fmtD(d.date)}`,`Time: ${slotLong(d.time)}`,
   d.delivery?`Delivery from ${outlet().name} to: ${S.address.trim()}`:`Self pick up at ${outlet().name}`,``,`Order:`,...lines().map(l=>`- ${l.qty} x ${l.name} (${RM(l.qty*l.m.price)})${l.note?`\n   Note: ${l.note}`:""}`),``,...(d.discount?[`Points reward (${S.loy?S.loy.need:1000} pts): -${RM(d.discount)}`]:[]),`Total: ${RM(d.total)}${d.delivery?" + delivery charge":""}`,
   ...(S.del&&S.rnote.trim()?[``,`Note for rider: ${S.rnote.trim()}`]:[]),...(S.notes.trim()?[``,`Note for kitchen: ${S.notes.trim()}`]:[]),...(d.track?[``,`Track my order: ${trackUrl(d)}`]:[])].join("\n");}
 
@@ -310,7 +314,7 @@ function donePay(){const d=S.done,grand=d.total+(d.fee||0);
   <div class="box sum">${lines().map(l=>`<div class="r"><span>${l.qty} × ${esc(l.name)}</span><span>${RM(l.qty*l.m.price)}</span></div>`).join("")}
    ${d.discount?`<div class="r" style="color:var(--green)"><span>🎁 Points reward</span><span>−${RM(d.discount)}</span></div>`:""}
    ${d.delivery?`<div class="r"><span>Delivery</span><span>${RM(d.fee||0)}</span></div>`:""}<div class="r"><b>Total to pay</b><b>${RM(grand)}</b></div>
-   <div class="r"><span>${d.delivery?"Delivery":"Pick up"}</span><span>${fmtD(d.date)}, ${esc(d.time)}</span></div></div>
+   <div class="r"><span>${d.delivery?"Delivery":"Pick up"}</span><span>${fmtD(d.date)}, ${esc(slotLong(d.time))}</span></div></div>
   <h2>1. Pay</h2><div class="box pay"><div class="muted">Scan with any bank or e-wallet app</div><img src="icons/duitnow-qr.jpg" alt="DuitNow QR Aunty Tauhu">
    <a class="btn sec block" href="icons/duitnow-qr.jpg" download="Aunty-Tauhu-DuitNow-QR.jpg">Save QR image</a>
    <div class="muted" style="margin-top:10px">Or transfer to <b>Maybank 5623 4860 3461</b><br>Aunty Tauhu Enterprise</div></div>
@@ -325,7 +329,7 @@ function done(){const d=S.done;if(d.feeSet||(S.lm&&!d.delivery))return donePay()
   <div class="box sum">${lines().map(l=>`<div class="r"><span>${l.qty} × ${esc(l.name)}</span><span>${RM(l.qty*l.m.price)}</span></div>`).join("")}
    ${d.discount?`<div class="r" style="color:var(--green)"><span>🎁 Points reward</span><span>−${RM(d.discount)}</span></div>`:""}
    ${d.delivery?`<div class="r"><span>Delivery</span><span class="muted">we will tell you</span></div>`:""}<div class="r"><b>Total</b><b>${RM(d.total)}${d.delivery?" + delivery":""}</b></div>
-   <div class="r"><span>${d.delivery?"Delivery":"Pick up"}</span><span>${fmtD(d.date)}, ${esc(d.time)}</span></div></div>
+   <div class="r"><span>${d.delivery?"Delivery":"Pick up"}</span><span>${fmtD(d.date)}, ${esc(slotLong(d.time))}</span></div></div>
   <div class="note">After you send the WhatsApp message, we will reply with the total to pay${d.delivery?" (including delivery)":""}.</div>
   <button class="btn sec block" style="margin-top:10px" data-a="again">Make another order</button>`;}
 

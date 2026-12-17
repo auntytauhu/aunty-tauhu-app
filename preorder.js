@@ -9,7 +9,7 @@
 /* Lalamove (when Settings → Delivery is on "Lalamove"):
    customer pins the address → the charge is set automatically → customer pays →
    staff tap Paid → on the delivery day staff tap "Book Lalamove" → customer follows the rider on track.html */
-const DELIVERY_DEFAULTS={mode:"manual",buffer:500,roundTo:100,minFee:800,absorb:500,service:"MOTORCYCLE",lead:45,maxKm:40,pickupLat:3.0068,pickupLng:101.5987,pickupAddress:"12-1 SP 3/5 Taman Saujana Puchong 47100 Puchong, Selangor"};
+const DELIVERY_DEFAULTS={mode:"manual",buffer:500,roundTo:100,minFee:800,absorb:500,service:"MOTORCYCLE",lead:0,maxKm:40,pickupLat:3.0068,pickupLng:101.5987,pickupAddress:"12-1 SP 3/5 Taman Saujana Puchong 47100 Puchong, Selangor"};
 const LM_ON=()=>DB.delivery&&DB.delivery.mode==="lalamove";
 /* outlets: where the customer picks up / where the rider collects. Central Market: rider collects at Santa Grand Classic Hotel. */
 const OUTLET_DEFAULTS=[{id:"hq",name:"HQ Saujana Puchong",address:"12-1 SP 3/5 Taman Saujana Puchong 47100 Puchong, Selangor",lat:3.0068,lng:101.5987,phone:"",from:"",maps:""},
@@ -60,7 +60,7 @@ function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
   if(!paid)return`<div class="lmbox muted">${lost}Book Lalamove after the customer has paid.</div>`;
   if(o.date!==t)return`<div class="lmbox muted">${lost}${o.date>t?`Book Lalamove on the delivery day (${dayName(o.date)} ${fmtDs(o.date)}).`:"Delivery date has passed."}</div>`;
   return`<div class="lmbox">${lost}<button class="btn block" style="background:#f16622" data-a="preLmBook" data-id="${o.id}" ${busy?"disabled":""}>${busy?"Booking…":`Book Lalamove${o.time?` for ${esc(o.time)}`:""}`}</button>
-   <div class="muted" style="margin-top:4px;text-align:center">Rider picks up about ${DB.delivery.lead||45} min before ${esc(o.time||"the time")}. Customer paid ${RM(o.delivery.fee)} delivery.</div>
+   <div class="muted" style="margin-top:4px;text-align:center">${o.time?`Slot ${esc(slotLong(o.time))}. `:""}Rider picks up ${+DB.delivery.lead?`about ${DB.delivery.lead} min before ${esc(o.time||"the time")}`:`at ${esc(o.time||"the start of the slot")}`}. Customer paid ${RM(o.delivery.fee)} delivery.</div>
    <button class="btn block" style="margin-top:8px;background:#1f7a4d;color:#fff" data-a="preLmNow" data-id="${o.id}" ${busy?"disabled":""}>Food ready? Book rider now</button></div>`;}
 /* paid delivery for today with a map pin and no live Lalamove booking yet -> needs "Book Lalamove" */
 function lmNeedsBook(o){if(!LM_ON()||o.channel!=="direct"||!o.delivery||o.status==="cancelled"||o.status==="collected"||o.date!==today()||!hasPin(o)||!custPaid(o))return false;
@@ -91,7 +91,7 @@ function dlvSettingsCard(){const d=Object.assign({...DELIVERY_DEFAULTS},DB.deliv
     <div class="field"><label>Round up to (RM)</label><input id="dlR" inputmode="decimal" value="${s2d(d.roundTo)}"></div></div>
    <div class="hint" style="margin:-4px 0 10px"><b>The customer pays this extra, not you.</b> Delivery charge = Lalamove price + extra, rounded up. E.g. Lalamove RM18.40 → customer pays RM${s2d(Math.max(d.minFee,Math.ceil((1840+d.buffer)/Math.max(1,d.roundTo))*Math.max(1,d.roundTo)))}, you pay Lalamove RM18.40 and keep the rest as a safety margin (prices can go up by the delivery day).</div>
    <div class="grid2"><div class="field"><label>On the day, book without asking if Lalamove costs up to (RM) more than the customer paid</label><input id="dlA" inputmode="decimal" value="${s2d(d.absorb)}"></div>
-    <div class="field"><label>Rider picks up (minutes before the time)</label><input id="dlL" inputmode="numeric" value="${d.lead}"></div></div>
+    <div class="field"><label>Rider picks up (minutes before the slot starts, 0 = at the start)</label><input id="dlL" inputmode="numeric" value="${d.lead}"></div></div>
    <div class="hint" style="margin:-4px 0 10px">Only matters if Lalamove's price rises after the customer paid: up to this amount you cover the difference and the rider is booked straight away; above it, staff are asked first.</div>
    <h3 style="margin:14px 0 6px">Outlets</h3>
    ${OUTLETS().map(x=>{const f=b=>x.id==="hq"?b:b+"_"+x.id;return`<div class="card" style="background:var(--b50)"><b>${esc(x.name)}</b>
@@ -110,7 +110,7 @@ const preTodo=()=>preList().filter(o=>!custPaid(o));
 const preCount=()=>preTodo().length;
 const PAY_URL=o=>location.origin+location.pathname.replace(/[^/]*$/,"")+`pay.html?o=${encodeURIComponent(o.no)}&a=${(orderTotal(o)/100).toFixed(2)}`;
 function preMsg(o){const B=DB.business;
-  return[`Hi ${o.customer}, thank you for ordering with Aunty Tauhu!`,``,`Order ${o.no}`,`${dayName(o.date)}, ${fmtD(o.date)}${o.time?", "+o.time:""}`,o.delivery?`Delivery to: ${o.delivery.address}`:`Self pick up`,``,
+  return[`Hi ${o.customer}, thank you for ordering with Aunty Tauhu!`,``,`Order ${o.no}`,`${dayName(o.date)}, ${fmtD(o.date)}${o.time?", "+slotLong(o.time):""}`,o.delivery?`Delivery to: ${o.delivery.address}`:`Self pick up`,``,
     ...o.items.map(i=>`${i.qty} x ${i.name}: ${RM(i.qty*i.price)}`),...(redeemOff(o)?[`Points reward (${o.redeem.points} pts): -${RM(redeemOff(o))}`]:[]),...(o.delivery?[`Delivery: ${RM(o.delivery.fee)}`]:[]),``,`*Total to pay: ${RM(orderTotal(o))}*`,``,`*How to pay*`,
     `DuitNow QR: ${PAY_URL(o)}`,...(B.bank?[`Bank transfer: ${B.bank}`]:[]),``,`Please send the payment receipt here. Thank you!`,...(o.track?[``,`Track your order: ${TRACK_URL(o)}`]:[])].join("\n");}
 /* share the total + the DuitNow QR picture (phone share sheet → WhatsApp → customer's chat) */
