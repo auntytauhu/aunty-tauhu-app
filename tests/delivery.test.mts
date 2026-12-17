@@ -114,6 +114,12 @@ await t('book: one tap books a scheduled rider and saves tracking link', async (
   const r2: any = await handle(x.deps, x.req(), { action: 'book', order_id: 'o1' });
   assert.equal(r2.already, true); assert.equal(x.calls.filter((c) => c.path === '/v3/orders').length, 1);
 });
+await t('book now: food ready -> rider now even for a later slot', async () => {
+  const x = setup();
+  const r: any = await handle(x.deps, x.req(), { action: 'book', order_id: 'o1', now: true });
+  const q = x.calls.find((c) => c.path === '/v3/quotations')!; assert.equal(q.body.data.scheduleAt, undefined);
+  assert.equal(r.delivery.lm_order_id, 'LM1'); assert.match(JSON.stringify(r.delivery.log), /now/);
+});
 await t('book: slot soon -> rider now (no schedule)', async () => {
   const x = setup();
   await handle(x.deps, x.req(), { action: 'book', order_id: 'o4' });

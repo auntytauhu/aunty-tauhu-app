@@ -3,7 +3,7 @@
 // Actions (POST JSON { action, ... }):
 //   quote        public  map pin + date/time -> customer delivery charge (saves a quote)
 //   track        public  order no + key -> refresh the Lalamove status for the tracking page
-//   book         staff   book the rider for a paid delivery order (one tap on the day)
+//   book         staff   book the rider for a paid delivery order (one tap on the day; now:true = rider comes now)
 //   book_place   staff   book a rider now to / from a saved place (vendor DD, Kuekas, ayam supplier…); asks to confirm the price first
 //   refresh      staff   get the latest rider/status from Lalamove
 //   cancel       staff   cancel while Lalamove is still finding a rider
@@ -218,7 +218,8 @@ export async function handle(deps: Deps, req: Request, body: any): Promise<unkno
     if (!(Number(del.lat) && Number(del.lng))) throw new Fail('This order has no map pin (it came in before Lalamove was connected). Book it in the Lalamove app.');
     const old = await deps.db.delivery(o.id);
     if (old && old.lm_order_id && !FINAL_BAD.includes(String(old.status))) return { delivery: old, already: true };
-    const at = pickupAt(o.date, o.time, s.lead, deps.now());
+    // now: true = the food is ready, rider comes straight away (no schedule)
+    const at = body.now === true ? null : pickupAt(o.date, o.time, s.lead, deps.now());
     const out = outletOf(s, o.loc);
     const q = await quoteLm(deps, s, out, Number(del.lat), Number(del.lng), String(del.mapAddress || del.address), at);
     const charged = Number(del.fee || 0);

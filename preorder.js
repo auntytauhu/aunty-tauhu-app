@@ -60,19 +60,21 @@ function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
   if(!paid)return`<div class="lmbox muted">${lost}Book Lalamove after the customer has paid.</div>`;
   if(o.date!==t)return`<div class="lmbox muted">${lost}${o.date>t?`Book Lalamove on the delivery day (${dayName(o.date)} ${fmtDs(o.date)}).`:"Delivery date has passed."}</div>`;
   return`<div class="lmbox">${lost}<button class="btn block" style="background:#f16622" data-a="preLmBook" data-id="${o.id}" ${busy?"disabled":""}>${busy?"Booking…":`Book Lalamove${o.time?` for ${esc(o.time)}`:""}`}</button>
-   <div class="muted" style="margin-top:4px;text-align:center">Rider picks up about ${DB.delivery.lead||45} min before ${esc(o.time||"the time")}. Customer paid ${RM(o.delivery.fee)} delivery.</div></div>`;}
+   <div class="muted" style="margin-top:4px;text-align:center">Rider picks up about ${DB.delivery.lead||45} min before ${esc(o.time||"the time")}. Customer paid ${RM(o.delivery.fee)} delivery.</div>
+   <button class="btn sec block" style="margin-top:8px" data-a="preLmNow" data-id="${o.id}" ${busy?"disabled":""}>Food ready? Book rider now</button></div>`;}
 /* paid delivery for today with a map pin and no live Lalamove booking yet -> needs "Book Lalamove" */
 function lmNeedsBook(o){if(!LM_ON()||o.channel!=="direct"||!o.delivery||o.status==="cancelled"||o.status==="collected"||o.date!==today()||!hasPin(o)||!custPaid(o))return false;
   const d=dlvOf(o);return!(d&&d.lm_order_id&&!LM_DEAD.includes(d.status));}
 function lmTodayList(){if(!LM_ON())return[];const t=today();
   return DB.orders.filter(o=>o.src==="form"&&o.date===t&&o.delivery&&o.status!=="cancelled"&&custPaid(o)&&hasPin(o)&&!(dlvOf(o)&&dlvOf(o).status==="COMPLETED"))
     .sort((a,b)=>tMin(a.time)-tMin(b.time));}
-async function lmDo(a,o){ui.lmBusy=o.id;render();
+async function lmDo(a,o,now){ui.lmBusy=o.id;render();
   try{
-    if(a==="book"){let r=await lmCall({action:"book",order_id:o.id});
+    if(a==="book"){if(now&&!confirm(`Book a Lalamove rider now for ${o.no} ${o.customer}? The rider comes straight away, not at ${o.time||"the order time"}.`)){return;}
+      let r=await lmCall({action:"book",order_id:o.id,...(now?{now:true}:{})});
       if(r.need_confirm){ui.lmBusy=null;render();
         if(!confirm(`Lalamove now costs RM${s2d(r.price)}. Customer paid RM${s2d(r.charged)} for delivery (RM${s2d(r.extra)} more).\n\nBook anyway?`))return;
-        ui.lmBusy=o.id;render();r=await lmCall({action:"book",order_id:o.id,confirm:true});}
+        ui.lmBusy=o.id;render();r=await lmCall({action:"book",order_id:o.id,confirm:true,...(now?{now:true}:{})});}
       lmKeep(r.delivery);API.log("Lalamove booked",`${o.no} ${o.customer} · RM${s2d(r.delivery.price||0)}`);save();toast(r.already?"Already booked":"Lalamove booked. Send the tracking link to the customer.");}
     else if(a==="refresh"){const r=await lmCall({action:"refresh",order_id:o.id});lmKeep(r.delivery);toast("Updated");}
     else if(a==="tip"){const r=await lmCall({action:"priority",order_id:o.id,amount:2});lmKeep(r.delivery);API.log("Lalamove tip",`${o.no} +RM2`);save();toast("Tip RM2 added");}
@@ -155,6 +157,7 @@ function preClick(a,id,el){if(a.startsWith("prePl")){const r=placeClick(a,id);if
   switch(a){
     case"preF":ui.preF=id;return;
     case"preLmBook":lmDo("book",o);return false;
+    case"preLmNow":lmDo("book",o,true);return false;
     case"preLmRefresh":lmDo("refresh",o);return false;
     case"preLmTip":lmDo("tip",o);return false;
     case"preLmCancel":lmDo("cancel",o);return false;
