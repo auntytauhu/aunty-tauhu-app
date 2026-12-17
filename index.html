@@ -21,6 +21,7 @@
 <script src="preorder.js?v=12"></script>
 <script src="payroll.js?v=2"></script>
 <script src="expenses.js?v=1"></script>
+<script src="insights.js?v=1"></script>
 <style>
 :root{--navy:#1c2733;--blue:#2f4a66;--blue2:#46617f;--navy2:#2f4a66;--navy-100:#e4ecf3;--brown:#a83e00;--brown-900:#1c2733;--b50:#f6f3ee;--b100:#eee8df;--b200:#e2dbcf;--b300:#cec4b4;--sand:#9fb4c9;
 --red:#b3261e;--red-bg:#fbe9e7;--green:#2e7d4f;--green-bg:#e6f4ea;--amber:#9a6700;--amber-bg:#fff4d6;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
@@ -832,17 +833,17 @@ setInterval(()=>{if(document.visibilityState==="visible"&&ui.screen==="app"&&!ui
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ui={tab:"home",back:[],date:today(),period:"week",orderFilter:"day",sheet:null,pdf:{daily:true,weekly:true,booths:true,vendors:true,orders:true,packs:true},claimUnclaimed:true,orderCh:"bwa"};
-const ICONS={exp:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',pay:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',send:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-2-7H9"/><path d="M14 6h3l4 11"/><path d="M3 11h6"/>',pre:'<path d="M12 21s-7-4.4-7-10a7 7 0 0 1 14 0c0 5.6-7 10-7 10z"/><path d="M9 10.5l2 2 4-4"/>',stock:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/>',vendors:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',today:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',orders:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/>',report:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+const ICONS={cust:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/>',exp:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',pay:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',send:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-2-7H9"/><path d="M14 6h3l4 11"/><path d="M3 11h6"/>',pre:'<path d="M12 21s-7-4.4-7-10a7 7 0 0 1 14 0c0 5.6-7 10-7 10z"/><path d="M9 10.5l2 2 4-4"/>',stock:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/>',vendors:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',today:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',orders:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/>',report:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   settings:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',more:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',restock:'<path d="M4 6h16M4 12h10M4 18h7"/><path d="M15 17l2.5 2.5L22 15"/>',upcoming:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',back:'<path d="M15 5l-7 7 7 7"/>',home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'};
 const icon=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 let tt;function toast(m,err){let el=$(".toast");if(el)el.remove();el=document.createElement("div");el.className="toast"+(err?" err":"");el.textContent=m;document.body.appendChild(el);clearTimeout(tt);tt=setTimeout(()=>el.remove(),2600);}
-function tabs(){if(API.isOwner())return[["home","Home"],["today","Booths"],["vendors","Vendors"],["send","Lalamove"],["orders","Orders"],["pre","Pre-order"],["stock","Stock"],["report","Reports"],["exp","Expenses"],["pay","Payroll"],["settings","Settings"]];return[["home","Home"],["send","Lalamove"],["orders","Orders"],["pre","Pre-order"],["stock","Stock"],["more","Account"]];}
+function tabs(){if(API.isOwner())return[["home","Home"],["today","Booths"],["vendors","Vendors"],["send","Lalamove"],["orders","Orders"],["pre","Pre-order"],["stock","Stock"],["report","Reports"],["cust","Customers"],["exp","Expenses"],["pay","Payroll"],["settings","Settings"]];return[["home","Home"],["send","Lalamove"],["orders","Orders"],["pre","Pre-order"],["stock","Stock"],["more","Account"]];}
 /* ---- home page: big buttons for every main page; Back goes to the previous page ---- */
 function homeTiles(){const t=today(),pc=preCount();let rs=0;try{rs=Inv.restock().filter(l=>!l.done).length;}catch(e){}
   const liveSend=(DB.dlv||[]).filter(d=>String(d.order_id||"").startsWith("place:")&&["ASSIGNING_DRIVER","ON_GOING","PICKED_UP"].includes(d.status)).length;
   const tod=DB.orders.filter(o=>o.date===t&&o.status!=="cancelled"&&o.status!=="collected").length;
   const own=[["today","","Booths","Daily booth sales"],["vendors","","Vendors","DD, Kuekas · Lalamove",liveSend],["orders","","Orders",tod?`${tod} for today`:"BWA & customers"],["pre","","Pre-orders","Customer form",pc],
-    ["report","","Reports","Sales & PDF"],["exp","","Expenses","Purchases, tapak, booth"],["pay","","Payroll","Gaji, leave, payslips"],["settings","","Settings","Staff, menu, prices"]];
+    ["report","","Reports","Sales & PDF"],["cust","","Customers","Who buys, where, what"],["exp","","Expenses","Purchases, tapak, booth"],["pay","","Payroll","Gaji, leave, payslips"],["settings","","Settings","Staff, menu, prices"]];
   const staff=[["pre","","Pre-orders","Customer form",pc],["orders","day","Today's orders",tod?`${tod} to do`:"Orders for today",tod],["orders","upcoming","Upcoming orders","Next days"],
     ["send","","Lalamove to vendor","DD, Kuekas, supplier",liveSend],["more","","My account","PIN, log out"]];
   return API.isOwner()?own:staff;}
@@ -851,7 +852,7 @@ function homeView(){const h=new Date().getHours(),g=h<12?"Good morning":h<18?"Go
   <div class="home">${homeTiles().map(([id,sub,l,d,nb])=>`<button data-a="tab" data-id="${id}"${sub?` data-sub="${sub}"`:""}><span class="hi">${icon(id==="stock"&&sub==="restock"?"restock":id==="orders"&&sub==="upcoming"?"upcoming":id)}</span><span><b>${l}</b><small>${esc(d)}</small></span>${nb?`<i class="nb">${nb}</i>`:""}</button>`).join("")}</div>`;}
 function pageTitle(){if(ui.tab==="stock"){const P=typeof invPages==="function"?invPages():[];const c=P.find(p=>p[0]===ui.inv);return c?c[1]:"Stock";}
   if(ui.tab==="orders"&&!API.isOwner())return ui.orderFilter==="upcoming"?"Upcoming orders":ui.orderFilter==="day"&&ui.date===today()?"Today's orders":"Orders";
-  return{today:"Booths",vendors:"Vendors",send:"Lalamove to vendor",pay:"Payroll",exp:"Expenses",orders:"Orders",pre:"Pre-orders",report:"Reports",settings:"Settings",more:"My account"}[ui.tab]||"";}
+  return{today:"Booths",vendors:"Vendors",send:"Lalamove to vendor",pay:"Payroll",exp:"Expenses",cust:"Customers",orders:"Orders",pre:"Pre-orders",report:"Reports",settings:"Settings",more:"My account"}[ui.tab]||"";}
 /* page history (works with the phone's back button too) */
 function goPage(id,sub){if(id===ui.tab&&!sub)return;ui.back=ui.back||[];ui.back.push({tab:ui.tab,inv:ui.inv,of:ui.orderFilter,date:ui.date,y:scrollY});try{history.pushState({at:ui.back.length},"");}catch(e){}
   ui.tab=id;ui.sheet=null;if(id==="stock"&&sub)ui.inv=sub;if(id==="orders"&&sub){ui.orderFilter=sub;if(sub==="day")ui.date=today();}
@@ -868,7 +869,7 @@ function render(){
   if(sc==="pending"){$("#root").innerHTML=`<div class="login"><div class="hero"><img src="${LOGO_PNG}" alt="Aunty Tauhu"></div><div class="card"><b>Hi ${esc(API.me.name)}!</b><p class="muted">Your account is waiting for the owner to approve it. Ask the owner to open <b>Settings → Staff</b> and tap <b>Approve</b>.</p><button class="btn block" data-a="recheck">Check again</button><button class="btn ghost block" style="margin-top:10px" data-a="logout">Log out</button></div></div>`;return;}
   if(sc==="login"||!API.me){$("#root").innerHTML=loginView();return;}
   const T=tabs();if(!T.some(t=>t[0]===ui.tab))ui.tab="home";const home=ui.tab==="home";
-  const body={home:homeView,pre:preView,today:todayView,vendors:vendorsView,send:sendView,pay:payView,exp:expView,orders:ordersView,report:reportView,settings:settingsView,more:moreView,stock:invView}[ui.tab]();
+  const body={home:homeView,pre:preView,today:todayView,vendors:vendorsView,send:sendView,pay:payView,exp:expView,cust:custView,orders:ordersView,report:reportView,settings:settingsView,more:moreView,stock:invView}[ui.tab]();
   const scroll=ui.sheet&&$(".sheet")?$(".sheet").scrollTop:0;
   $("#root").innerHTML=`<div class="app"><header>${home?`<div><img class="hlogo" src="${LOGO_PNG}" alt="Aunty Tauhu"><div class="hsub">${API.isOwner()?"Booths, vendors & orders":"Orders & stock"}</div></div>`
    :`<button class="hback" data-a="back" aria-label="Back">${icon("back")}</button><div class="htitle">${esc(pageTitle())}<small>Aunty Tauhu</small></div><button class="hhome" data-a="home" aria-label="Home">${icon("home")}</button>`}
@@ -1419,7 +1420,7 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"doFresh":{const r=API.clearRecords();if(failed(r))return;ui.sheet=null;ui.back=[];ui.tab="home";toast("All records cleared. Ready to start!");break;}
 
     case"closeSheet":ui.sheet=null;break;
-    default:if(a.startsWith("inv")&&invClick(a,id,el,s)===false)return;if(a.startsWith("pre")&&preClick(a,id,el)===false)return;if(a.startsWith("pay")&&payClick(a,id,el,s)===false)return;if(a.startsWith("exp")&&expClick(a,id,el,s)===false)return;
+    default:if(a.startsWith("inv")&&invClick(a,id,el,s)===false)return;if(a.startsWith("pre")&&preClick(a,id,el)===false)return;if(a.startsWith("pay")&&payClick(a,id,el,s)===false)return;if(a.startsWith("exp")&&expClick(a,id,el,s)===false)return;if(a.startsWith("ins")&&insClick(a,id)===false)return;
   }render();});
 /* search boxes: case-insensitive filter, no re-render (keeps the keyboard open) */
 document.addEventListener("input",ev=>{invInput(ev);payInput(ev);expInput(ev);});
