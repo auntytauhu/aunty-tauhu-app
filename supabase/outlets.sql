@@ -8,3 +8,4 @@ alter table public.delivery_quotes add column if not exists loc text not null de
 -- 17 Dec 2026 (migration "slot_8am_and_lead0"): time slots are 1-hour windows stored by their start
 -- ("8:00 AM" = 8-9 AM). submit_order accepts 8:00 AM to 6:00 PM. kv delivery.lead = 0: Lalamove is booked
 -- for the start of the window.
+-- 17 Dec 2026 (migration "remove_6pm_slot"): last slot is 5:00 PM (5-6 PM).

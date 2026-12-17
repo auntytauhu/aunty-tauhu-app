@@ -118,7 +118,7 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const RM=sen=>"RM"+(sen/100).toFixed(2);
 const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-const OPTS=["Daging","Ayam","Veggie"],SLOTS=["8:00 AM","9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM"];
+const OPTS=["Daging","Ayam","Veggie"],SLOTS=["8:00 AM","9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM"];
 /* time slots are 1-hour windows stored by their start ("8:00 AM" = 8-9 AM) */
 const slotEnd=t=>{const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t||"");if(!m)return null;let h=+m[1]%12+(m[2]==="PM"?12:0)+1;return{h:(h%12)||12,ap:h>=12&&h<24?"PM":"AM"};};
 const slotShort=t=>{const e=slotEnd(t);if(!e)return t?t.replace(":00","").replace(" AM","am").replace(" PM","pm"):"";const m=/^(\d{1,2}):00 (AM|PM)$/.exec(t);return m[2]===e.ap?`${m[1]}-${e.h}${e.ap.toLowerCase()}`:`${m[1]}${m[2].toLowerCase()}-${e.h}${e.ap.toLowerCase()}`;};
