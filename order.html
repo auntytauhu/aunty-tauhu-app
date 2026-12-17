@@ -187,13 +187,14 @@ function hiBox(){const L=S.loy,p=S.pts,showP=L&&L.on&&p!=null&&S.ptsPhone===norm
    ${showP&&p>=L.need?`<div class="note" style="margin-top:8px">🎁 You have enough points for <b>${RM(L.value)} off</b>. Tick it on the review page.</div>`:""}`;}
 /* saved addresses: kept on this phone only (localStorage), per phone number */
 const aKey=()=>"at_addrs_"+normP(S.phone);
-function loadAddrs(){try{const a=JSON.parse(localStorage.getItem(aKey())||"[]");return Array.isArray(a)?a.filter(x=>x&&typeof x.address==="string").slice(0,3):[];}catch(_){return[];}}
+function loadAddrs(){try{const a=JSON.parse(localStorage.getItem(aKey())||"[]");return Array.isArray(a)?a.filter(x=>x&&typeof x.address==="string").slice(0,1):[];}catch(_){return[];}}
 function keepAddrs(){try{localStorage.setItem(aKey(),JSON.stringify(S.addrs));}catch(_){}}
 function saveAddr(){const ad=S.address.trim();if(ad.length<10)return;const k=ad.toLowerCase().replace(/\s+/g," ");
-  S.addrs=[{address:ad,rnote:S.rnote.trim(),pin:S.pin?[+S.pin[0].toFixed(6),+S.pin[1].toFixed(6)]:null},...S.addrs.filter(x=>x.address.trim().toLowerCase().replace(/\s+/g," ")!==k)].slice(0,3);keepAddrs();}
+  S.addrs=[{address:ad,rnote:S.rnote.trim(),pin:S.pin?[+S.pin[0].toFixed(6),+S.pin[1].toFixed(6)]:null},...S.addrs.filter(x=>x.address.trim().toLowerCase().replace(/\s+/g," ")!==k)].slice(0,1);keepAddrs();}
 function useAddr(a){if(!a)return;S.address=a.address;S.rnote=a.rnote||"";if(S.lm&&a.pin&&a.pin.length===2){S.pin=[+a.pin[0],+a.pin[1]];if(PIN)PIN.setLatLng(S.pin);if(MAP)MAP.setView(S.pin,17);}}
+const saveAddrBox=()=>`<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;font-weight:600"><input type="checkbox" id="fSaveAddr" style="width:20px;height:20px;margin:0" ${S.saveAddr!==false?"checked":""}> Save this address for next time</label>`;
 function savedBlock(){if(!S.addrs.length)return"";const cur=S.address.trim().toLowerCase();
-  return`<label style="display:block;font-weight:700;font-size:14px;margin-bottom:6px">Your saved addresses</label><div class="saved">${S.addrs.map((a,i)=>`<div style="display:flex;gap:4px;align-items:center"><button type="button" class="sa ${a.address.trim().toLowerCase()===cur?"on":""}" data-a="useAddr" data-id="${i}"><b>📍</b><span>${esc(a.address)}${a.rnote?`<br><small class="muted">Rider: ${esc(a.rnote)}</small>`:""}</span></button><button type="button" class="x" data-a="delAddr" data-id="${i}" aria-label="Remove this address">×</button></div>`).join("")}</div><div class="hint" style="margin:-6px 0 10px">Saved on this phone only. Tap one to use it, or type a new address below.</div>`;}
+  return`<label style="display:block;font-weight:700;font-size:14px;margin-bottom:6px">Your saved address</label><div class="saved">${S.addrs.map((a,i)=>`<div style="display:flex;gap:4px;align-items:center"><button type="button" class="sa ${a.address.trim().toLowerCase()===cur?"on":""}" data-a="useAddr" data-id="${i}"><b>📍</b><span>${esc(a.address)}${a.rnote?`<br><small class="muted">Rider: ${esc(a.rnote)}</small>`:""}</span></button><button type="button" class="x" data-a="delAddr" data-id="${i}" aria-label="Remove this address">×</button></div>`).join("")}</div><div class="hint" style="margin:-6px 0 10px">Saved on this phone only. Tap it to use it, or type a new address below.</div>`;}
 /* recent orders from the server (items only, no address) */
 async function fetchRecent(ph){S.recent=null;try{const{data,error}=await sb.rpc("recent_orders",{p_phone:ph});if(!error&&Array.isArray(data)&&normP(ph)===normP(S.phone)){S.recent=data;if(S.started&&!S.review&&!S.done)render();}}catch(_){}}
 function recentBlock(){const R=(S.recent||[]).filter(o=>Array.isArray(o.items)&&o.items.length).slice(0,1); /* only the latest order */if(!R.length)return"";
@@ -207,7 +208,7 @@ function form(){
   <h2>When</h2><div class="box"><div class="field"><label for="fDate">Date</label><input type="date" id="fDate" min="${minDate()}" max="${addDays(S.today,180)}" value="${S.date}"><div class="hint">${sameDayOpen()?"Same-day orders: until 3:00 PM today.":"Same-day orders are closed (after 3:00 PM). Earliest is tomorrow."}</div></div>
     <div class="field" style="margin:0"><label>Time</label><div class="slots">${SLOTS.map(t=>`<button type="button" class="${S.time===t?"on":""}" data-a="time" data-id="${t}" ${slotOk(t)?"":"disabled"}>${short(t)}</button>`).join("")}</div></div></div>
   <h2>Pick up or delivery</h2><div class="box"><div class="seg"><button type="button" class="${S.del?"":"on"}" data-a="del" data-id="0">Self pick up</button><button type="button" class="${S.del?"on":""}" data-a="del" data-id="1">Delivery</button></div>
-    ${S.del&&S.lm?lmBlock():S.del?`${savedBlock()}<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
+    ${S.del&&S.lm?lmBlock():S.del?`${savedBlock()}<div class="field"><label for="fAddr">Delivery address</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div><div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}">${saveAddrBox()}</div><div class="note" style="margin:0">The delivery charge depends on the distance. We will reply on WhatsApp with the charge and the total to pay.</div>`:`<div class="note" style="margin:0">Pick up at <b>${esc(outlet().name)}</b>. We will WhatsApp you when it is ready.</div>`}</div>
   <h2>Note for the kitchen</h2><div class="box">
     <div class="field" style="margin:0"><label for="fNotes">Note for the kitchen (optional)</label><textarea id="fNotes" maxlength="300" placeholder="e.g. Extra kerak telur or cili potong">${esc(S.notes)}</textarea></div></div>
   ${S.err?`<div class="err" id="err">${esc(S.err)}</div>`:""}
@@ -241,7 +242,7 @@ function lmBlock(){
     <button type="button" class="btn loc block" data-a="here">📍 Use my current location</button>
     <div id="mapSlot"></div><div class="hint">Drag the pin or tap the map to put it exactly on your house.</div></div>
    <div class="field"><label for="fAddr">Full address (for the rider)</label><textarea id="fAddr" maxlength="300" placeholder="House no, street, area, postcode, city">${esc(S.address)}</textarea></div>
-   <div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}"></div>
+   <div class="field"><label for="fRider">Note for the rider (optional)</label><input id="fRider" maxlength="200" placeholder="e.g. Call when you arrive, Block B level 3" value="${esc(S.rnote)}">${saveAddrBox()}</div>
    ${feeLine()}`;}
 function feeLine(){
   if(S.qErr)return`<div class="fee bad" id="feeLine">${esc(S.qErr)}</div>`;
@@ -340,7 +341,8 @@ function done(){const d=S.done;if(d.feeSet||(S.lm&&!d.delivery))return donePay()
 
 function render(){app.innerHTML=S.done?steps(4)+done():!S.started?startPage():S.review?reviewPage():form();if(!S.done&&S.started&&!S.review&&S.lm&&S.del)mountMap();document.body.style.overflow=S.sheet&&!S.review&&!S.done?"hidden":"";}
 function read(){const v=id=>{const e=document.getElementById(id);return e?e.value:undefined;};
-  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["rnote","fRider"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}}
+  for(const[k,id]of[["date","fDate"],["name","fName"],["phone","fPhone"],["address","fAddr"],["notes","fNotes"],["rnote","fRider"],["find","fFind"]]){const x=v(id);if(x!==undefined)S[k]=x;}
+  const sv=document.getElementById("fSaveAddr");if(sv)S.saveAddr=sv.checked;}
 function setQty(id,n){n=Math.max(0,Math.min(200,n|0));if(n)S.qty[id]=n;else delete S.qty[id];}
 
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;read();
@@ -391,7 +393,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     const{data,error}=await sb.rpc("submit_order",{p:{name:S.name.trim(),phone:S.phone.trim(),address:S.del?S.address.trim():"",loc:S.loc,notes:S.notes.trim(),riderNote:S.del?S.rnote.trim():"",delivery:S.del,date:S.date,time:S.time,items,redeem:!!disc(),quote_id:S.lm&&S.del&&S.quote?S.quote.quote_id:null}});
     S.busy=false;
     if(error||!data){const k=error&&String(error.message||"").trim();if(k==="quote"){S.qKey="";askQuote();}S.err=ERR[k]||"Couldn't send your order. Please check your connection and try again.";render();const el=$("#err");if(el)el.scrollIntoView({block:"center"});return;}
-    if(S.del)saveAddr();S.done=data;S.review=false;S.sheet=null;try{localStorage.setItem("at_phone",S.phone.trim());}catch(_){}render();scrollTo(0,0);
+    if(S.del&&S.saveAddr!==false)saveAddr();S.done=data;S.review=false;S.sheet=null;try{localStorage.setItem("at_phone",S.phone.trim());}catch(_){}render();scrollTo(0,0);
     if(S.shop.phone&&!(data.feeSet||(S.lm&&!data.delivery)))setTimeout(()=>{location.href=waLink(waText(data));},400); /* open WhatsApp with the full order */}});
 document.addEventListener("input",e=>{const t=e.target;if(t.dataset.n){S.inote[t.dataset.n]=t.value;return;}if(t.id==="fAddr"&&S.lm&&S.del){S.address=t.value;clearTimeout(window._aq);window._aq=setTimeout(askQuote,700);return;}if(t.dataset.q){setQty(t.dataset.q,parseInt(t.value,10)||0);const st=t.closest(".step");st.querySelector('[data-a="dec"]').disabled=!S.qty[t.dataset.q];
   const tot=$("#tot");if(tot)tot.textContent=RM(total());const sm=$(".bar small");if(sm)sm.textContent=barNote();}});
