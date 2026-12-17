@@ -6,7 +6,7 @@
 <title>Order Aunty Tauhu</title>
 <meta name="description" content="Order tauhu and popia from Aunty Tauhu.">
 <meta name="theme-color" content="#f6f3ee">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://dztitujrqmweepqdeppt.supabase.co" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <meta property="og:title" content="Order Aunty Tauhu">
 <meta property="og:description" content="Dah tauhu belum? Order tauhu and popia here.">
 <meta property="og:image" content="icons/icon-512.png">
@@ -14,8 +14,6 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 :root{--navy:#1c2733;--blue:#2f4a66;--blue2:#46617f;--brown:#a83e00;--b50:#f6f3ee;--b100:#eee8df;--b200:#e2dbcf;--b300:#cec4b4;--sand:#c9a86a;--red:#b3261e;--red-bg:#fbe9e7;--green:#2e7d4f;--green-bg:#e6f4ea;--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -149,7 +147,7 @@ const waLink=(txt)=>{let p=String(S.shop.phone||"").replace(/\D/g,"");if(p.start
 async function load(){
   const{data,error}=await sb.rpc("order_form_info");
   if(error||!data){app.innerHTML=`<div class="err">Couldn't load the menu. Please check your connection and refresh.</div>`;return;}
-  Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'&&window.L),hq:data.delivery||{},menu:data.menu||[],outlets:(data.outlets&&data.outlets.length?data.outlets:[{id:"hq",name:"HQ Saujana Puchong",from:""}]),shop:data.shop||{},loy:data.loyalty||null,today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);
+  Object.assign(S,{lm:!!(data.delivery&&data.delivery.mode==='lalamove'),hq:data.delivery||{},menu:data.menu||[],outlets:(data.outlets&&data.outlets.length?data.outlets:[{id:"hq",name:"HQ Saujana Puchong",from:""}]),shop:data.shop||{},loy:data.loyalty||null,today:data.today,now:data.now||"00:00",cutoff:data.cutoff||"15:00",loadedAt:Date.now()});S.date=addDays(S.today,1);
   try{const ph=localStorage.getItem("at_phone"),nm=localStorage.getItem("at_name");if(nm&&!S.name)S.name=nm;if(ph)S.phone=ph;}catch(_){}
   render();}
 /* loyalty: phone number = account (no password). Shows points only. */
@@ -253,7 +251,14 @@ function feeLine(){
   return`<div class="fee wait" id="feeLine">${need?`To see the delivery charge, ${need}.`:"Checking delivery charge…"}</div>`;}
 /* ---- map (one Leaflet map kept alive between redraws) ---- */
 let MAP=null,PIN=null;const mapBox=document.createElement("div");mapBox.id="mapBox";
-function mountMap(){const slot=document.getElementById("mapSlot");if(!slot)return;slot.appendChild(mapBox);
+/* the map library loads only when a map is needed (keeps the first page light) */
+let LEAF=null;const needLeaflet=()=>window.L?Promise.resolve():LEAF||(LEAF=new Promise((ok,no)=>{const u="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min";
+  const c=document.createElement("link");c.rel="stylesheet";c.href=u+".css";document.head.appendChild(c);
+  const j=document.createElement("script");j.src=u+".js";j.onload=()=>window.L?ok():no();j.onerror=()=>{LEAF=null;no();};document.head.appendChild(j);}));
+function mountMap(){const slot=document.getElementById("mapSlot");if(!slot)return;
+  if(!window.L){if(!slot.firstChild)slot.innerHTML=`<div class="fee wait" style="height:200px;display:flex;align-items:center;justify-content:center">Loading map…</div>`;
+    needLeaflet().then(()=>{if(document.getElementById("mapSlot"))mountMap();}).catch(()=>{S.lm=false;render();});return;}
+  slot.innerHTML="";slot.appendChild(mapBox);
   if(!MAP){const c=S.pin||[outlet().lat||S.hq.pickupLat||3.0068,outlet().lng||S.hq.pickupLng||101.5987];
     MAP=L.map(mapBox,{zoomControl:true,attributionControl:true}).setView(c,S.pin?17:12);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(MAP);
@@ -347,7 +352,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   if(a==="start"){const nm=($("#sName").value||"").trim(),d=localNo($("#sPhone").value);S.name=nm;
     if(nm.length<2){S.err=ERR.name;render();return;}
     if(d.length<8||d.length>11){S.err=ERR.phone;S.phone=d?"0"+d:"";render();return;}
-    const z="0"+d,ph=z.length===11?`${z.slice(0,3)}-${z.slice(3,7)} ${z.slice(7)}`:z.length===10?`${z.slice(0,3)}-${z.slice(3,6)} ${z.slice(6)}`:z,changed=normP(ph)!==S.ptsPhone;S.phone=ph;S.err="";S.started=true;if(changed){S.pts=null;S.redeem=false;}
+    const z="0"+d,ph=z.length===11?`${z.slice(0,3)}-${z.slice(3,7)} ${z.slice(7)}`:z.length===10?`${z.slice(0,3)}-${z.slice(3,6)} ${z.slice(6)}`:z,changed=normP(ph)!==S.ptsPhone;S.phone=ph;S.err="";S.started=true;if(S.lm)setTimeout(()=>needLeaflet().catch(()=>{}),400);if(changed){S.pts=null;S.redeem=false;}
     try{localStorage.setItem("at_name",nm);localStorage.setItem("at_phone",ph);}catch(_){}
     const who=normP(ph)!==S.who;S.who=normP(ph);S.addrs=loadAddrs();if(who){S.again="";fetchRecent(ph);}
     if(S.addrs.length&&(who||!S.address.trim()))useAddr(S.addrs[0]);

@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Aunty Tauhu">
 <meta name="theme-color" content="#f6f3ee">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://dztitujrqmweepqdeppt.supabase.co" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -209,10 +209,10 @@ const tMin=t=>{if(!t)return 9999;const m=t.match(/(\d+):(\d+) (AM|PM)/);return m
 /* where the order came from (direct orders) */
 const SRC={form:{l:"Online",b:"b-navy",long:"Online order (customer form)"},walkin:{l:"Walk-in",b:"b-green",long:"Walk-in"},whatsapp:{l:"WhatsApp",b:"b-sand",long:"WhatsApp / message"},phone:{l:"Phone",b:"b-sand",long:"Phone call"}};
 const srcBadge=o=>o.channel==="direct"&&SRC[o.src]?`<span class="badge ${SRC[o.src].b}">${SRC[o.src].l}</span>`:"";
-/* menu photo: shrink on the phone (max 900px JPEG), upload to the public "menu-photos" bucket */
-async function shrinkImg(file,max=900){const url=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+/* menu photo: shrink on the phone (max 720px JPEG), upload to the public "menu-photos" bucket */
+async function shrinkImg(file,max=720){const url=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
   const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
-  c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,"image/jpeg",.82));}finally{URL.revokeObjectURL(url);}}
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,"image/jpeg",.8));}finally{URL.revokeObjectURL(url);}}
 async function menuPhoto(file){const s=ui.sheet;if(!file||!s)return;if(!/^image\//.test(file.type)){toast("Please choose a photo",true);return;}
   s.n=val("mN");s.p=val("mP");s.d=val("mD");s.c=val("mC");s.upl=true;render();
   try{const blob=await shrinkImg(file);if(!blob)throw new Error("shrink");const path=`${s.id||"new"}-${Date.now()}.jpg`;
@@ -268,15 +268,19 @@ const Sync={sb:null,snap:{},busy:false,again:false,edits:0,online:true,timer:nul
   async fetchAll(table){const out=[];for(let from=0;;from+=1000){const{data,error}=await this.sb.from(table).select("id,data").range(from,from+999);if(error)throw error;out.push(...data);if(data.length<1000)break;}return out;},
   /* force = take the server copy even if something changed meanwhile (first load, or after a refused change) */
   async loadAll(force){const db=emptyDB(),edits0=this.edits;
-    for(const c in COLL){let rows;
-      if(c==="audit"){const{data,error}=await this.sb.from("audit").select("id,data").order("updated_at",{ascending:false}).limit(300);if(error)throw error;rows=data;}
-      else if(c in PAY_COLL){if(!API.isOwner())rows=[];else try{rows=await this.fetchAll(COLL[c]);}catch(e){console.warn("payroll table missing",COLL[c],e);db.payMissing=true;rows=[];}}
-      else if(c in EXP_COLL){if(!API.isOwner())rows=[];else try{rows=await this.fetchAll(COLL[c]);}catch(e){console.warn("expenses table missing",COLL[c],e);db.expMissing=true;rows=[];}}
-      else if(c in INV_COLL){try{rows=await this.fetchAll(COLL[c]);}catch(e){console.warn("inventory table missing",COLL[c],e);db.invMissing=true;rows=[];}} // inventory tables not created yet: rest of the app keeps working
-      else rows=await this.fetchAll(COLL[c]);
-      db[c]=rows.map(r=>r.data);}
-    (await this.fetchAll("kv")).forEach(r=>{if(KV.includes(r.id))db[r.id]=Object.assign(db[r.id],r.data);});
-    try{const{data,error}=await this.sb.from("deliveries").select("*");if(!error)db.dlv=data||[];}catch(e){} // Lalamove bookings (read only here)
+    /* every table at the same time (was one after another: slow on mobile data) */
+    const one=async c=>{
+      if(c==="audit"){const{data,error}=await this.sb.from("audit").select("id,data").order("updated_at",{ascending:false}).limit(300);if(error)throw error;return data;}
+      if(c in PAY_COLL){if(!API.isOwner())return[];try{return await this.fetchAll(COLL[c]);}catch(e){console.warn("payroll table missing",COLL[c],e);db.payMissing=true;return[];}}
+      if(c in EXP_COLL){if(!API.isOwner())return[];try{return await this.fetchAll(COLL[c]);}catch(e){console.warn("expenses table missing",COLL[c],e);db.expMissing=true;return[];}}
+      if(c in INV_COLL){try{return await this.fetchAll(COLL[c]);}catch(e){console.warn("inventory table missing",COLL[c],e);db.invMissing=true;return[];}} // inventory tables not created yet: rest of the app keeps working
+      return await this.fetchAll(COLL[c]);};
+    const names=Object.keys(COLL);
+    const[rowsAll,kv,dl]=await Promise.all([Promise.all(names.map(one)),this.fetchAll("kv"),
+      this.sb.from("deliveries").select("*").then(r=>r.error?null:r.data,()=>null)]); // Lalamove bookings (read only here)
+    names.forEach((c,i)=>{db[c]=rowsAll[i].map(r=>r.data);});
+    kv.forEach(r=>{if(KV.includes(r.id))db[r.id]=Object.assign(db[r.id],r.data);});
+    if(dl)db.dlv=dl;
     db.audit.sort((a,b)=>b.at-a.at);db.menu.sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
     if(!force&&this.edits!==edits0)return false; // edited during the download: keep the phone's data, send it, download again
     DB=db;this.takeSnap();this.lastSync=Date.now();this.cache();return true;},
