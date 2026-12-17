@@ -61,7 +61,7 @@ function lmBlock(o){if(!LM_ON()||!o.delivery||o.status==="cancelled")return"";
   if(o.date!==t)return`<div class="lmbox muted">${lost}${o.date>t?`Book Lalamove on the delivery day (${dayName(o.date)} ${fmtDs(o.date)}).`:"Delivery date has passed."}</div>`;
   return`<div class="lmbox">${lost}<button class="btn block" style="background:#f16622" data-a="preLmBook" data-id="${o.id}" ${busy?"disabled":""}>${busy?"Booking…":`Book Lalamove${o.time?` for ${esc(o.time)}`:""}`}</button>
    <div class="muted" style="margin-top:4px;text-align:center">Rider picks up about ${DB.delivery.lead||45} min before ${esc(o.time||"the time")}. Customer paid ${RM(o.delivery.fee)} delivery.</div>
-   <button class="btn sec block" style="margin-top:8px" data-a="preLmNow" data-id="${o.id}" ${busy?"disabled":""}>Food ready? Book rider now</button></div>`;}
+   <button class="btn block" style="margin-top:8px;background:#1f7a4d;color:#fff" data-a="preLmNow" data-id="${o.id}" ${busy?"disabled":""}>Food ready? Book rider now</button></div>`;}
 /* paid delivery for today with a map pin and no live Lalamove booking yet -> needs "Book Lalamove" */
 function lmNeedsBook(o){if(!LM_ON()||o.channel!=="direct"||!o.delivery||o.status==="cancelled"||o.status==="collected"||o.date!==today()||!hasPin(o)||!custPaid(o))return false;
   const d=dlvOf(o);return!(d&&d.lm_order_id&&!LM_DEAD.includes(d.status));}
