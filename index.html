@@ -245,7 +245,7 @@ const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().
 const DEF_CATS=["Tauhu","Popia","Add-on"];
 /* menu categories: owner's list (Settings → Categories) in order, plus any category still used by an item */
 const menuCats=()=>{const L=Array.isArray(DB.settings.menuCats)&&DB.settings.menuCats.length?DB.settings.menuCats.slice():DEF_CATS.slice();DB.menu.forEach(m=>{if(m.cat&&!L.includes(m.cat))L.push(m.cat);});return L;};
-/* does the customer pick a filling (Daging / Ayam / Veggie) for this item? old items: every category except "Add-…" */
+/* does the customer pick a filling (Daging / Ayam / Mix) for this item? old items: every category except "Add-…" */
 const menuFill=m=>m.fill!=null?!!m.fill:!/^add/i.test(m.cat||"");
 /* menu order: by category, then Small, Medium, Big, Frozen, then the rest (combos), then price */
 const sizeRank=n=>/small|kecil/i.test(n)?0:/medium|sederhana/i.test(n)?1:/big|large|besar/i.test(n)?2:/frozen|beku/i.test(n)?3:4;
@@ -698,8 +698,8 @@ function ordersList(from,to,ch){return DB.orders.filter(o=>o.date>=from&&o.date<
 /* short order codes for the export: qty + (P popia) + size s / M / L / F (frozen) + filling d / a / vege
    e.g. 2sd = 2 small tauhu daging, 1PMa = 1 medium popia ayam. Combo A = 4s, Combo B = 2M 1s, Combo C = 4Ps.
    Anything else keeps its name ("1 Kuah (per pack)"). Same codes in one order are added up. */
-const FILL_CODE={daging:"d",ayam:"a",veggie:"vege",vege:"vege",sayur:"vege"};
-function itemCodes(i){const raw=String(i.name||""),opt=String(i.opt||(raw.match(/ - (Daging|Ayam|Veggie)$/i)||[])[1]||""),base=raw.replace(/ - (Daging|Ayam|Veggie)$/i,""),q=+i.qty||0,f=FILL_CODE[opt.toLowerCase()]||"";
+const FILL_CODE={daging:"d",ayam:"a","mix daging & ayam":"mix",mix:"mix",veggie:"vege",vege:"vege",sayur:"vege"};
+function itemCodes(i){const raw=String(i.name||""),opt=String(i.opt||(raw.match(/ - (Daging|Ayam|Veggie|Mix Daging & Ayam)$/i)||[])[1]||""),base=raw.replace(/ - (Daging|Ayam|Veggie|Mix Daging & Ayam)$/i,""),q=+i.qty||0,f=FILL_CODE[opt.toLowerCase()]||"";
   const n=base.toLowerCase(),pop=/popia/.test(n);
   if(/combo\s*a\b/.test(n))return[[4*q,"s"+f]];
   if(/combo\s*b\b/.test(n))return[[2*q,"M"+f],[1*q,"s"+f]];
@@ -724,7 +724,7 @@ function ordersPdf(from,to,ch){
     L.forEach((o,k)=>rows.push({cells:[o.time?tShort(o.time):"-",o.customer||"-",orderCode(o),outTxt(o),paidTxt(o)],fill:k%2?[248,245,240]:null}));});
   pdf.table([{h:"Time",w:.13},{h:"Name",w:.22},{h:"Orders",w:.33},{h:"Pickup / delivery",w:.18},{h:"Paid",w:.14}],rows,
     [`${list.length} orders`,"","",`${list.filter(o=>o.paid).length} paid`,`${list.filter(o=>!o.paid).length} not paid`]);
-  pdf.need(30);pdf.text(pdf.M,pdf.y+14,"s = small, M = medium, L = big, F = frozen, P = popia (no P = tauhu) | d = daging, a = ayam, vege = veggie | HQ = Saujana Puchong, CM = Central Market",{size:7.5,color:[107,111,120]});pdf.y+=22;
+  pdf.need(30);pdf.text(pdf.M,pdf.y+14,"s = small, M = medium, L = big, F = frozen, P = popia (no P = tauhu) | d = daging, a = ayam, mix = daging & ayam | HQ = Saujana Puchong, CM = Central Market",{size:7.5,color:[107,111,120]});pdf.y+=22;
   pdfFoot(pdf,"Customer orders");return pdf.build();}
 function ordersCsv(from,to,ch){const q=v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:String(v);
   return["Date,Time,Name,Orders,Pickup / delivery,Paid",...ordersByTime(from,to,ch).map(o=>[o.date,o.time?slotLong(o.time):"",o.customer||"",orderCode(o),outTxt(o),paidTxt(o)].map(q).join(","))].join("\r\n");}
@@ -1120,7 +1120,7 @@ function settingsView(){const s=DB.settings;
   <div class="note">Booths and vendors are now managed on their own pages: tap a booth or vendor, then <b>Edit</b>.</div>
   <div class="row between"><h3>Customer order menu</h3><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="menuCats">Categories</button><button class="btn sm ghost" data-a="menuOrder">Arrange</button><button class="btn sm sec" data-a="menuEdit" data-id="">+ Add item</button></div></div>
   ${menuCats().map(c=>{const L=menuSorted().filter(m=>m.cat===c);return`<div class="muted" style="font-weight:800;margin:10px 2px 4px;text-transform:uppercase;font-size:12px;letter-spacing:.04em">${esc(c)} · ${L.length}</div>
-   <div class="card list">${L.length?L.map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${menuFill(m)?"Daging / Ayam / Veggie":"No filling choice"}</div></div><b>${RM(m.price)}</b></button>`).join(""):`<div class="item muted">No items yet. Tap + Add item and pick ${esc(c)}.</div>`}</div>`;}).join("")}
+   <div class="card list">${L.length?L.map(m=>`<button class="item" data-a="menuEdit" data-id="${m.id}">${m.img?`<img class="mthumb" src="${esc(m.img)}" alt="" loading="lazy">`:`<div class="mthumb ph0">📷</div>`}<div class="grow"><b>${esc(m.name)}</b> ${m.active?"":`<span class="badge b-navy">Hidden</span>`}<div class="muted">${menuFill(m)?"Daging / Ayam / Mix":"No filling choice"}</div></div><b>${RM(m.price)}</b></button>`).join(""):`<div class="item muted">No items yet. Tap + Add item and pick ${esc(c)}.</div>`}</div>`;}).join("")}
   <h3>Activity log</h3><div class="card list">${DB.audit.slice(0,30).map(a=>`<div class="item"><div class="grow"><b>${esc(a.action)}</b><div class="muted">${esc(a.detail)}</div><div class="muted">${esc(a.by)} · ${new Date(a.at).toLocaleString("en-GB")}</div></div></div>`).join("")}</div>
   <h3>Data</h3><div class="card">${syncLine()}<button class="btn ghost block" style="margin-top:10px;color:var(--red)" data-a="freshSheet">Delete all records…</button><p class="muted">Deletes booth, vendor and order records for everyone. Keeps booths, vendors, menu, prices and business details.</p></div>`;}
 function catRead(s){(s.rows||[]).forEach((r,i)=>{const e=document.getElementById("catN"+i);if(e)r.n=e.value;});}
@@ -1268,7 +1268,7 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     <div class="grid2"><div class="field"><label>Category</label><select id="mC">${menuCats().map(c=>`<option ${c===(s.c??m.cat)?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
     <div class="field"><label>Price (RM)</label><input id="mP" inputmode="decimal" value="${s.p??(s.id?s2d(m.price):"")}" placeholder="e.g. 50.00"></div></div>
     <div class="field"><label>Short description (optional)</label><input id="mD" maxlength="160" value="${esc(s.d??(m.desc||""))}" placeholder="e.g. 25 pieces with sweet chilli sauce"></div>
-    <div class="card switch"><div><b>Customer chooses filling</b><div class="muted">Daging / Ayam / Veggie. Turn off for drinks, sauces, add-ons or mixed packs.</div></div><button class="${s.fill?"on":""}" data-a="toggleFill"></button></div>
+    <div class="card switch"><div><b>Customer chooses filling</b><div class="muted">Daging / Ayam / Mix Daging & Ayam. Turn off for drinks, sauces, add-ons or mixed packs.</div></div><button class="${s.fill?"on":""}" data-a="toggleFill"></button></div>
     ${s.id?`<div class="card switch"><div><b>Show on order menu</b><div class="muted">Existing orders keep their price.</div></div><button class="${s.active?"on":""}" data-a="toggleActive"></button></div>`:""}
     <button class="btn block" data-a="saveMenu" data-id="${s.id}">Save</button>`;}
   else if(s.type==="menuOrder"){const C=menuCats();h=`<h2>Arrange menu</h2><p class="muted" style="margin-top:-6px">Use ↑ ↓ to move items. The order form shows them in this order. To move a whole category, use <b>Categories</b>.</p>${err}

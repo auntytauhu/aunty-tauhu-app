@@ -5,3 +5,4 @@
 -- submit_order(): an item with fill=false must have no filling; fill=true must be Daging / Ayam / Veggie.
 -- (Both functions were patched in place with replace() on their definitions; see the migration.)
 -- Item order inside a category: menu.data.pos (1,2,3…), set in Settings → Arrange; order_form_info sorts by it after the category (migration "menu_item_order").
+-- 17 Dec 2026 (migration "filling_mix_no_veggie"): fillings are Daging, Ayam, Mix Daging & Ayam (Veggie removed; customers can write veggie in the item note).
