@@ -529,7 +529,7 @@ class Pdf{
     const draw=(r,bold,fill)=>{if(this.need(rh)){head();}if(fill)this.rect(X0,this.y,W,rh,fill);
       r.forEach((v,i)=>{const c=cols[i],max=c.w*W-8;const s=fit(v,8,bold,max);const x=c.align==="right"?xs[i]+c.w*W-4:xs[i]+4;this.text(x,this.y+11.5,s,{size:8,bold,align:c.align});});
       this.y+=rh;this.line(X0,this.y,X0+W,this.y);};
-    const span=(r)=>{if(this.need(rh)){head();}if(r.fill)this.rect(X0,this.y,W,rh,r.fill);this.text(X0+4+(r.indent||0),this.y+11.5,fit(r.text,8,false,W-8-(r.indent||0)),{size:8,color:r.color||[14,23,38]});this.y+=rh;this.line(X0,this.y,X0+W,this.y);};
+    const span=(r)=>{if(this.need(rh)){head();}if(r.fill)this.rect(X0,this.y,W,rh,r.fill);this.text(X0+4+(r.indent||0),this.y+11.5,fit(r.text,8,!!r.bold,W-8-(r.indent||0)),{size:r.bold?8.5:8,bold:!!r.bold,color:r.color||[14,23,38]});this.y+=rh;this.line(X0,this.y,X0+W,this.y);};
     rows.forEach((r,i)=>Array.isArray(r)?draw(r,false,i%2?[251,248,242]:null):r.span?span(r):draw(r.cells,!!r.bold,r.fill||null));
     if(foot)draw(foot,true,[245,239,227]);
     this.y+=6;}
@@ -705,17 +705,25 @@ function itemCodes(i){const raw=String(i.name||""),opt=String(i.opt||(raw.match(
   return[[q," "+base+(opt?" - "+opt:"")]];}
 function orderCode(o){const m=new Map();(o.items||[]).forEach(i=>itemCodes(i).forEach(([q,c])=>m.set(c,(m.get(c)||0)+q)));return[...m].map(([c,q])=>q+c).join(", ");}
 const paidTxt=o=>o.paid?"Paid":"Not paid";
+const outTxt=o=>`${o.delivery?"Delivery":"Pickup"} ${o.channel==="bwa"?"BWA":o.loc==="cm"?"CM":"HQ"}`;
+const slotMin=t=>{const m=/^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(t||"");return m?(+m[1]%12+(m[3]==="PM"?12:0))*60+ +m[2]:9999;};
+/* orders for the export: by date, then by time */
+const ordersByTime=(from,to,ch)=>ordersList(from,to,ch).slice().sort((a,b)=>a.date.localeCompare(b.date)||slotMin(a.time)-slotMin(b.time)||String(a.no).localeCompare(String(b.no)));
 function ordersPdf(from,to,ch){
-  const pdf=new Pdf(),list=ordersList(from,to,ch);
+  const pdf=new Pdf(),list=ordersByTime(from,to,ch);
   const chTxt=ch==="all"?"All customer orders (BWA + Aunty Tauhu)":CH[ch].long;
   pdfHead(pdf,"Customer Orders",chTxt,periodTxt(from,to),`Prepared ${new Date().toLocaleString("en-GB")}`);
   if(!list.length){pdf.text(pdf.M,pdf.y+10,"No orders for these dates.",{size:10,color:[107,111,120]});pdfFoot(pdf,"Customer orders");return pdf.build();}
-  pdf.table([{h:"Date",w:.16},{h:"Name",w:.24},{h:"Orders",w:.45},{h:"Paid",w:.15}],list.map((o,k)=>({cells:[fmtDs(o.date),o.customer||"-",orderCode(o),paidTxt(o)],fill:k%2?[248,245,240]:null})),
-    [`${list.length} orders`,"",`${list.filter(o=>o.paid).length} paid`,`${list.filter(o=>!o.paid).length} not paid`]);
-  pdf.need(30);pdf.text(pdf.M,pdf.y+14,"s = small, M = medium, L = big, F = frozen, P = popia (no P = tauhu) | d = daging, a = ayam, vege = veggie",{size:7.5,color:[107,111,120]});pdf.y+=22;
+  /* one band per date, then that day's orders by time */
+  const rows=[];[...new Set(list.map(o=>o.date))].forEach(d=>{const L=list.filter(o=>o.date===d);
+    rows.push({span:true,bold:true,fill:[236,226,207],text:`${dayName(d)}, ${fmtD(d)}   |   ${L.length} order${L.length>1?"s":""}, ${L.filter(o=>!o.paid).length} not paid`});
+    L.forEach((o,k)=>rows.push({cells:[o.time?tShort(o.time):"-",o.customer||"-",orderCode(o),outTxt(o),paidTxt(o)],fill:k%2?[248,245,240]:null}));});
+  pdf.table([{h:"Time",w:.13},{h:"Name",w:.22},{h:"Orders",w:.33},{h:"Pickup / delivery",w:.18},{h:"Paid",w:.14}],rows,
+    [`${list.length} orders`,"","",`${list.filter(o=>o.paid).length} paid`,`${list.filter(o=>!o.paid).length} not paid`]);
+  pdf.need(30);pdf.text(pdf.M,pdf.y+14,"s = small, M = medium, L = big, F = frozen, P = popia (no P = tauhu) | d = daging, a = ayam, vege = veggie | HQ = Saujana Puchong, CM = Central Market",{size:7.5,color:[107,111,120]});pdf.y+=22;
   pdfFoot(pdf,"Customer orders");return pdf.build();}
 function ordersCsv(from,to,ch){const q=v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:String(v);
-  return["Date,Name,Orders,Paid",...ordersList(from,to,ch).map(o=>[o.date,o.customer||"",orderCode(o),paidTxt(o)].map(q).join(","))].join("\r\n");}
+  return["Date,Time,Name,Orders,Pickup / delivery,Paid",...ordersByTime(from,to,ch).map(o=>[o.date,o.time?slotLong(o.time):"",o.customer||"",orderCode(o),outTxt(o),paidTxt(o)].map(q).join(","))].join("\r\n");}
 function boothPdf(from,to){
   const pdf=new Pdf(),M=pdf.M,W=pdf.W-2*M,R=report(from,to),t=R.tot,pct=DB.settings.pct;
   pdfHead(pdf,"Booth Sales Statement","BWA booths (consignment)",periodTxt(from,to),`Prepared ${new Date().toLocaleString("en-GB")}`);
@@ -1240,7 +1248,7 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     <div class="seg">${[["all","All orders"],...Object.entries(CH).map(([k,c])=>[k,c.long])].map(([k,l])=>`<button class="${s.ch===k?"on":""}" data-a="ordPdfCh" data-id="${k}">${l}</button>`).join("")}</div>
     <div class="note" style="margin:10px 0">${L.length} order${L.length===1?"":"s"} · ${pk} packs${s.from>s.to?" · <b>From</b> must be before <b>To</b>":""}</div>
     <div class="grid2"><button class="btn" data-a="ordPdf" ${L.length&&s.from<=s.to?"":"disabled"}>Download PDF</button><button class="btn sec" data-a="ordCsv" ${L.length&&s.from<=s.to?"":"disabled"}>Download CSV</button></div>
-    <p class="muted" style="margin-top:8px">4 columns: date, name, orders in short code (e.g. 2sd, 1PMa), paid or not.</p>`;}
+    <p class="muted" style="margin-top:8px">One band per date, then the orders by time: time, name, orders in short code (e.g. 2sd, 1PMa), pickup / delivery at HQ or CM, paid or not.</p>`;}
   else if(s.type==="order")h=orderDetail(s,err);
   else if(s.type==="boothEdit"){const b=s.id?API.booth(s.id):{name:"",defT:20,defP:10};
     h=`<h2>${s.id?"Edit booth":"Add booth"}</h2>${err}<div class="field"><label>Booth name</label><input id="bN" value="${esc(b.name)}" placeholder="e.g. Alamanda"></div>
