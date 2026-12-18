@@ -1,0 +1,5 @@
+-- Shop closed days (cuti). Owner sets them in POS → Settings → Shop closed days.
+-- Stored in kv 'settings' as data.closed = [{id, from:'YYYY-MM-DD', to:'YYYY-MM-DD', note}]
+-- order_form_info() returns 'closed' (ranges not yet ended) so the order form blocks those dates.
+-- submit_order() raises 'closed' if the order date falls inside any range.
+-- Applied via migrations shop_closed_days + shop_closed_days_fix (DO-block patches of the live functions).
