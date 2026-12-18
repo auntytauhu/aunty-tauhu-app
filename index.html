@@ -1248,8 +1248,8 @@ function sheetView(){const s=ui.sheet,err=s.error?`<div class="err-box">${esc(s.
     <button class="btn block" data-a="saveVendor" data-id="${s.id}">Save</button>`;}
   else if(s.type==="ordPdf"){const L=ordersList(s.from,s.to,s.ch),pk=L.reduce((a,o)=>a+o.items.reduce((b,i)=>b+i.qty,0),0);
     h=`<h2>Export orders</h2><p class="muted">Customer orders between two dates.</p>
-    <div class="chips">${[["next7","Next 7 days"],["next30","Next 30 days"],["month","This month"],["nextmonth","Next month"]].map(([k,l])=>`<button class="chip ${s.q===k?"on":""}" data-a="ordPdfQ" data-id="${k}">${l}</button>`).join("")}</div>
-    <div class="grid2"><div class="field"><label>From</label><input type="date" id="opFrom" value="${s.from}"></div><div class="field"><label>To</label><input type="date" id="opTo" value="${s.to}"></div></div>
+    <div class="chips">${[["today","Today"],["tomorrow","Tomorrow"],["next7","Next 7 days"],["next30","Next 30 days"],["month","This month"],["nextmonth","Next month"]].map(([k,l])=>`<button class="chip ${s.q===k?"on":""}" data-a="ordPdfQ" data-id="${k}">${l}</button>`).join("")}</div>
+    <div class="grid2"><div class="field" style="min-width:0"><label>From</label><input type="date" id="opFrom" value="${s.from}" style="min-width:0;width:100%;box-sizing:border-box"></div><div class="field" style="min-width:0"><label>To</label><input type="date" id="opTo" value="${s.to}" style="min-width:0;width:100%;box-sizing:border-box"></div></div>
     <div class="seg">${[["all","All orders"],...Object.entries(CH).map(([k,c])=>[k,c.long])].map(([k,l])=>`<button class="${s.ch===k?"on":""}" data-a="ordPdfCh" data-id="${k}">${l}</button>`).join("")}</div>
     <div class="note" style="margin:10px 0">${L.length} order${L.length===1?"":"s"} · ${pk} packs${s.from>s.to?" · <b>From</b> must be before <b>To</b>":""}</div>
     <div class="grid2"><button class="btn" data-a="ordPdf" ${L.length&&s.from<=s.to?"":"disabled"}>Download PDF</button><button class="btn sec" data-a="ordCsv" ${L.length&&s.from<=s.to?"":"disabled"}>Download CSV</button></div>
@@ -1336,9 +1336,9 @@ document.addEventListener("click",ev=>{const el=ev.target.closest("[data-a]");if
     case"vendorEdit":{const v=id?API.vendor(id):null;return open({type:"vendorEdit",id,active:v?v.active:true,promoOn:v?v.promoOn:false,back:s&&s.type==="vendor"});}
     case"togglePromoOn":s.promoOn=!s.promoOn;el.classList.toggle("on");return;
     case"saveVendor":{const r=API.saveVendor(id,{name:val("vN"),priceT:val("vPT"),priceP:val("vPP"),pct:val("vC"),defT:val("vT"),defP:val("vP"),promoPct:val("vPP2"),promoOn:s.promoOn,active:s.active});if(failed(r))return;ui.sheet=s.back||(s.active!==false&&!s.id)?{type:"vendor",id:r.data}:null;if(ui.sheet&&!API.vendor(r.data).active)ui.sheet=null;toast("Vendor saved");break;}
-    case"ordPdfForm":return open({type:"ordPdf",q:"next30",from:today(),to:addDays(today(),30),ch:ui.orderCh||"all"});
+    case"ordPdfForm":return open({type:"ordPdf",q:"today",from:today(),to:today(),ch:ui.orderCh||"all"});
     case"ordPdfQ":{const t=today(),[y,m]=t.split("-").map(Number),first=(yy,mm)=>`${yy}-${String(mm).padStart(2,"0")}-01`,nm=m===12?[y+1,1]:[y,m+1],nm2=nm[1]===12?[nm[0]+1,1]:[nm[0],nm[1]+1];
-      s.q=id;if(id==="next7"){s.from=t;s.to=addDays(t,6);}else if(id==="next30"){s.from=t;s.to=addDays(t,30);}
+      s.q=id;if(id==="today"){s.from=t;s.to=t;}else if(id==="tomorrow"){s.from=addDays(t,1);s.to=s.from;}else if(id==="next7"){s.from=t;s.to=addDays(t,6);}else if(id==="next30"){s.from=t;s.to=addDays(t,30);}
       else if(id==="month"){s.from=first(y,m);s.to=addDays(first(...nm),-1);}else{s.from=first(...nm);s.to=addDays(first(...nm2),-1);}break;}
     case"ordPdfCh":s.ch=id;break;
     case"ordPdf":{if(!ordersList(s.from,s.to,s.ch).length){toast("No orders for these dates",true);return;}
